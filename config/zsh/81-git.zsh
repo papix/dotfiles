@@ -52,7 +52,40 @@ function git-switch-branch() {
 
 # main/masterブランチにチェックアウト
 function git-checkout-main() {
-    git-switch-branch "$(git-default-branch)"
+    local default
+    default=$(git-default-branch)
+
+    local current_root
+    if ! current_root=$(git rev-parse --show-toplevel 2>/dev/null); then
+        git-switch-branch "${default}"
+        return
+    fi
+
+    local default_worktree
+    default_worktree=$(git for-each-ref --format='%(worktreepath)' "refs/heads/${default}" 2>/dev/null)
+
+    if [[ -n "${default_worktree}" ]]; then
+        local current_root_real
+        current_root_real=$(cd -- "${current_root}" 2>/dev/null && pwd -P) || current_root_real="${current_root}"
+        local default_worktree_real
+        default_worktree_real=$(cd -- "${default_worktree}" 2>/dev/null && pwd -P) || default_worktree_real="${default_worktree}"
+
+        if [[ "${default_worktree_real}" != "${current_root_real}" ]]; then
+            local target_dir="${default_worktree}"
+            # 同じ相対ディレクトリが元worktreeにもあれば、そこへ戻る
+            if [[ "${PWD}" == "${current_root}/"* ]]; then
+                local relative_dir="${PWD#${current_root}/}"
+                if [[ -d "${default_worktree}/${relative_dir}" ]]; then
+                    target_dir="${default_worktree}/${relative_dir}"
+                fi
+            fi
+
+            cd -- "${target_dir}"
+            return
+        fi
+    fi
+
+    git-switch-branch "${default}"
 }
 
 # マージ済みブランチを削除
@@ -121,34 +154,6 @@ function git-root() {
 }
 zle -N git-root
 bindkey '^p' git-root
-
-# pecoでGitブランチを選択
-function peco-branch() {
-    # git for-each-ref を使用（color.branch=always のANSIコード混入を回避）
-    local selected_branch=$(git for-each-ref --format='%(refname:short)' refs/heads \
-        | peco --prompt "BRANCH >" | head -n 1)
-    if [[ -n "${selected_branch}" ]]; then
-        if [[ -n "${BUFFER}" ]]; then
-            local cmd="${BUFFER%% }"
-            BUFFER="${cmd} ${selected_branch}"
-            CURSOR="${#BUFFER}"
-        else
-            local checkout_output
-            checkout_output=$(git checkout "${selected_branch}" 2>&1)
-            local exit_code=$?
-
-            if [[ ${exit_code} -eq 0 ]]; then
-                zle reset-prompt
-            else
-                # 失敗時はステータスラインにエラーを表示
-                zle -M "${checkout_output}"
-                zle reset-prompt
-            fi
-        fi
-    fi
-}
-zle -N peco-branch
-bindkey '^b' peco-branch
 
 # pecoでgit add（空白・特殊文字、rename行に対応）
 function peco-git-add() {

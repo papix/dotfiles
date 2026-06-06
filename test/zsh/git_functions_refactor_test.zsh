@@ -41,6 +41,13 @@ function init_test_repo() {
     git -C "${repo_path}" config user.email "ci@example.invalid"
 }
 
+function real_path() {
+    local path="$1"
+    (
+        builtin cd -- "${path}" >/dev/null 2>&1 && pwd -P
+    )
+}
+
 set +e
 missing_arg_output="$(git-switch-branch 2>&1)"
 missing_arg_exit_code=$?
@@ -86,41 +93,6 @@ function test_git_switch_branch_does_not_move_to_worktree() {
     return ${exit_code}
 }
 
-function test_peco_branch_does_not_move_to_worktree() {
-    local tmpdir
-    tmpdir=$(mktemp -d)
-    local original_dir="$PWD"
-    local exit_code=0
-
-    local main_repo="${tmpdir}/main"
-    mkdir -p "${main_repo}"
-    init_test_repo "${main_repo}"
-    git -C "${main_repo}" commit --allow-empty -m "init" -q
-
-    local nested_dir="${main_repo}/src"
-    mkdir -p "${nested_dir}"
-    local wt_path="${tmpdir}/wt-feature"
-    git -C "${main_repo}" worktree add -b feature "${wt_path}" -q
-
-    function peco() {
-        print -r -- "feature"
-    }
-
-    BUFFER=""
-    CURSOR=0
-    cd "${nested_dir}" || exit_code=1
-
-    peco-branch || exit_code=1
-
-    assert_eq "${nested_dir}" "${PWD}" "peco-branch should not cd to another worktree implicitly" || exit_code=1
-
-    cd "${original_dir}" || true
-    unfunction peco
-    function peco() { cat }
-    rm -rf "${tmpdir}"
-    return ${exit_code}
-}
-
 function test_git_switch_branch_checks_out_normal_branch() {
     local tmpdir
     tmpdir=$(mktemp -d)
@@ -143,8 +115,47 @@ function test_git_switch_branch_checks_out_normal_branch() {
     return ${exit_code}
 }
 
+function test_git_checkout_main_moves_to_default_branch_worktree() {
+    local tmpdir
+    tmpdir=$(mktemp -d)
+    local original_dir="${PWD}"
+    local exit_code=0
+
+    local main_repo="${tmpdir}/main"
+    mkdir -p "${main_repo}"
+    init_test_repo "${main_repo}"
+    git -C "${main_repo}" commit --allow-empty -m "init" -q
+
+    local default_branch
+    default_branch="$(git -C "${main_repo}" symbolic-ref --short HEAD 2>/dev/null)"
+
+    local nested_dir="src"
+    mkdir -p "${main_repo}/${nested_dir}"
+
+    local wt_path="${tmpdir}/wt-feature"
+    git -C "${main_repo}" worktree add -b feature "${wt_path}" -q
+    mkdir -p "${wt_path}/${nested_dir}"
+
+    cd "${wt_path}/${nested_dir}" || exit_code=1
+    git-checkout-main >/dev/null 2>&1 || exit_code=1
+
+    local expected_dir
+    expected_dir="$(real_path "${main_repo}/${nested_dir}")"
+    local actual_dir
+    actual_dir="$(pwd -P)"
+    assert_eq "${expected_dir}" "${actual_dir}" "git-checkout-main should cd to the default branch worktree from a linked worktree" || exit_code=1
+
+    local current_branch
+    current_branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+    assert_eq "${default_branch}" "${current_branch}" "git-checkout-main should land in the default branch worktree" || exit_code=1
+
+    cd "${original_dir}" || true
+    rm -rf "${tmpdir}"
+    return ${exit_code}
+}
+
 test_git_switch_branch_does_not_move_to_worktree
-test_peco_branch_does_not_move_to_worktree
 test_git_switch_branch_checks_out_normal_branch
+test_git_checkout_main_moves_to_default_branch_worktree
 
 echo "git_functions_refactor_test: ok"
