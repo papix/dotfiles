@@ -95,8 +95,8 @@ session_name=$(basename "$ghq_root")
 
 この設定では、ステータスラインを下部2行で表示します。
 
-- 1行目: セッション情報（例: `0:4.0`）やOS情報（例: `linux`）+ ウィンドウ一覧（window list）
-- 2行目: Git、Claude usage、日付/時刻などの補助情報（tmux-powerline 右側セグメント）
+- 1行目: ウィンドウ一覧（window list）。GitHub repo はアイコン + repo名で表示し、worktree は `repo:worktree` まで表示
+- 2行目: Git、Claude usage、日付/時刻などの補助情報（tmux-powerline）。branch 表示の左に現在 window の詳細名（アイコン + owner/repo、worktree では `owner/repo:worktree`）を表示
 
 設定を反映するには tmux 内で次を実行します：
 
@@ -110,32 +110,30 @@ Ctrl-q r
 
 - 通知対象: `any`（current / other の両方を扱う）
 - BEL伝搬: `monitor-bell on` + `visual-bell off` で端末側ベルを優先
-- 補助通知: `tmux-alert-notify` は既定無効（必要時のみ有効化）
-- スパム抑制: 有効化時は同一イベントを既定15秒レート制限
+- 通知印: `iterm-notify` が非アクティブ window で通知した場合、window list の該当 window を強調し、選択時に解除
 
 `macOS iTerm2 -> SSH -> Linux tmux` で使う場合は、iTerm2 側で bell を無効化しない設定にしてください。
 
 - iTerm2: `Profiles > Terminal > Silence bell` を OFF
 - 必要に応じて Notification Center の bell 通知も有効化
 
-主な調整用環境変数:
-
-```bash
-# 補助通知機能を有効化（既定は無効）
-export TMUX_ALERT_NOTIFY_DISABLE=0
-
-# レート制限秒数を変更（0で無効）
-export TMUX_ALERT_NOTIFY_MIN_INTERVAL=30
-
-# 現在windowの通知抑制を無効化
-export TMUX_ALERT_NOTIFY_SKIP_FOCUSED=0
-```
-
 反映方法:
 
 ```bash
 Ctrl-q r
 ```
+
+### sleep復帰後に固まる場合（iTerm2 + mosh + tmux）
+
+`macOS iTerm2 -> SSH -> Linux tmux` のような構成では、Mac の sleep 中に SSH/TCP 接続が切れても、端末側に半死状態の接続が残って固まったように見えることがあります。
+
+sleep 復帰やネットワーク切替に強くしたい場合は、SSH keepalive ではなく `mosh` を使います。tmux セッション自体はリモート側で残るため、`mosh <host>` で入り直して tmux に再アタッチしてください。
+
+```bash
+mosh <host>
+```
+
+`mosh` はクライアントとサーバーの両方に必要です。環境によってはサーバー側で UDP `60000-61000` を許可してください。
 
 ## 高度な使い方
 

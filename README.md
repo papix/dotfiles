@@ -35,17 +35,22 @@ bash setup.sh
 |------|------|
 | `ALLOW_HOMEBREW_INSTALL=1` | Homebrew 公式インストーラの実行を許可（Linux） |
 | `DISABLE_AUTO_TMUX=1` | Linux の tmux 自動起動を無効化 |
+| `DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1` | `NPM_TOKEN` 未設定時に `gh auth token` を npm token として使う |
 | `DOTFILES_CLAUDE_ARGS` | `work` が起動する `claude` へ渡す追加引数 |
 | `DOTFILES_CODEX_ARGS` | `work` が起動する `codex` へ渡す追加引数 |
 
 ### Secrets
 
-秘密情報は `~/.zshenv.local` / `~/.zshrc.local` などの gitignore 対象ファイル、または OS 側の secret manager で管理してください。`NPM_TOKEN` が未設定の場合は `gh auth token` から安全な権限で `XDG_CACHE_HOME` 配下にキャッシュします。
+秘密情報は `~/.zshenv.local` / `~/.zshrc.local` などの gitignore 対象ファイル、または OS 側の secret manager で管理してください。GitHub CLI のトークンを npm token として使う場合は、`DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1` を設定したときだけ `gh auth token` から安全な権限で `XDG_CACHE_HOME` 配下にキャッシュします。
 
 ### Git hooks
 
-- `pre-commit`: `prek` に委譲します。`.pre-commit-config.yaml` があるリポジトリで設定済み hook を実行し、このリポジトリでは `lint-shell` と `gitleaks protect --staged` を実行します。
+- `setup.sh` は `push.default=nothing` と `core.hooksPath=${XDG_CONFIG_HOME:-$HOME/.config}/git/hooks` を global Git config に設定します。既存の global `core.hooksPath` が別値の場合は `dotfiles.previousHooksPath` に退避し、global dispatcher から chain します。
+- global `pre-push`: `refs/heads/main` / `refs/heads/master` / `refs/heads/develop` への push を拒否します。delete push は対象外です。必要な場合だけ `VIBE_ALLOW_PROTECTED_PUSH=1 git push ...` で明示許可できます。
+- global hook は `${GIT_DIR}/hooks/pre-push` などの repo-local hook が存在し、自分自身でない場合に chain します。ただし repo-local `core.hooksPath` は global 設定を上書きするため、`.githooks` などを使うリポジトリでは global hook は実行されません。
+- `pre-commit`: `${XDG_CONFIG_HOME:-$HOME/.config}/gitleaks/gitleaks.local.toml` がある場合は staged 変更を `gitleaks` で検査し、その後 `prek` に委譲します。`.pre-commit-config.yaml` があるリポジトリで設定済み hook を実行し、このリポジトリでは `lint-shell` と `gitleaks protect --staged` を実行します。
 - `pre-push`: push 対象コミットに対して `gitleaks` を実行します。
+- `gitleaks.local.toml` は gitleaks 公式の自動読み込み先ではなく、dotfiles の hook が読む XDG 準拠のローカル rules fragment です。デフォルトでは `${HOME}/.ghq/github.com/papix` と `${HOME}/.worktrees/github.com/papix` 配下だけで、標準設定またはリポジトリの `.gitleaks.toml` にローカルルールを追加した一時 config を生成して実行します。
 - GitHub Actions の `CI` でも `secret-scan` ジョブが `gitleaks` を実行します。
 - 既存リポジトリに適用する場合は、各リポジトリで `git init` を実行してください。
 - `prek` の hook は `SKIP=lint-shell,gitleaks git commit -m 'message'` のように個別スキップできます。
@@ -53,9 +58,10 @@ bash setup.sh
 ## 便利コマンド
 
 - `vless <file...>`: nvim の閲覧専用モードで開き、外部更新時は自動で再読込します。
-- `work`: tmux または cmux 内で、Claude / Codex / shell の作業レイアウトを開きます。cmux 内では tmux を起動しません。
-- `wt`: git worktree を明示的に作成・表示・削除します。`wt new` は名前省略時に `worktree-YYYYmmdd-HHMMSS` 形式で自動命名します。`wt open` / `wt remove` は引数なしで peco 選択できます。cmux 内では worktree ごとに新しい workspace を開きます。
-- `Ctrl+B` / `Ctrl+Shift+B`: peco で branch / worktree を選んで切り替えます。
+- `iterm-notify [message...]`: iTerm2 の OSC 9 通知を送ります。SSH + tmux 経由でも通知でき、非アクティブな tmux window で実行した場合は window list に通知印を残します。
+- `work`: tmux または cmux 内で、Claude / Codex / shell の作業レイアウトを開きます。`~/.local/bin/work` に配置される script でも利用できます。
+- `wt`: git worktree を明示的に作成・表示・削除します。`wt new` は名前省略時に `worktree-YYYYmmdd-HHMMSS` 形式で自動命名します。`wt where` は現在の worktree 種別・branch・path を表示し、`wt done` は clean な linked worktree を削除して安全に消せる branch だけ `git branch -d` で片付けます。`wt new --copy-local-env` は ignored な `.env.local` / `.env.*.local` と、`.worktreeinclude` / `${XDG_CONFIG_HOME:-$HOME/.config}/wt/include` で allowlist した ignored なファイルを新規 worktree にコピーします。`wt open` / `wt remove` は引数なしで peco 選択できます。`wt doctor` は既定で現在の repository に絞って cleanup 候補を表示し、`--all-repos` で管理下 worktree を横断表示します。`~/.local/bin/wt` に配置される script なので、Claude / Codex などの非対話 shell からも利用できます。script 実行時は対象 worktree path を出力します。
+- `Ctrl+B`: 現在の Git リポジトリの `[branch]` / `[worktree]` を peco で選び、現在の shell で切り替えます。
 
 ## 破壊的変更 (Breaking Changes)
 
