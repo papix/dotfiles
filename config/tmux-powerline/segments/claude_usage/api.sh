@@ -1,33 +1,63 @@
 # shellcheck shell=bash
 
+function __curl_config_quote_value() {
+    local value="$1"
+    value="${value//\\/\\\\}"
+    value="${value//\"/\\\"}"
+    printf '%s' "$value"
+}
+
+function __call_usage_api_cleanup_temp_dir() {
+    local temp_dir="${1:-}"
+    [[ -n "$temp_dir" ]] || return 0
+    rm -rf "$temp_dir"
+}
+
 # APIレスポンス本文を返し、HTTPステータス/Retry-Afterをグローバル変数へ設定
 # 引数: $1=access_token
 function __call_usage_api() {
     local token="$1"
+    token="${token//$'\r'/}"
+    token="${token//$'\n'/}"
     API_HTTP_STATUS=""
     API_RETRY_AFTER=""
     API_RESPONSE=""
 
-    local header_file body_file
-    header_file=$(mktemp 2>/dev/null) || {
+    local temp_dir header_file body_file curl_config_file
+    temp_dir=$(mktemp -d 2>/dev/null) || {
         return 0
     }
-    body_file=$(mktemp 2>/dev/null) || {
-        rm -f "$header_file"
+    chmod 700 "$temp_dir" 2>/dev/null || true
+    trap '__call_usage_api_cleanup_temp_dir "$temp_dir"; exit 129' HUP
+    trap '__call_usage_api_cleanup_temp_dir "$temp_dir"; exit 130' INT
+    trap '__call_usage_api_cleanup_temp_dir "$temp_dir"; exit 143' TERM
+    trap '__call_usage_api_cleanup_temp_dir "$temp_dir"' EXIT
+
+    header_file="${temp_dir}/headers"
+    body_file="${temp_dir}/body"
+    curl_config_file="${temp_dir}/curl-config"
+
+    {
+        printf 'header = "Authorization: Bearer %s"\n' "$(__curl_config_quote_value "$token")"
+        printf 'header = "anthropic-beta: oauth-2025-04-20"\n'
+    } >"$curl_config_file" || {
+        __call_usage_api_cleanup_temp_dir "$temp_dir"
+        trap - EXIT HUP INT TERM
         return 0
     }
+    chmod 600 "$curl_config_file" 2>/dev/null || true
 
     API_HTTP_STATUS=$(curl -sS --max-time "$CURL_TIMEOUT" --noproxy '*' \
+        --config "$curl_config_file" \
         -D "$header_file" \
         -o "$body_file" \
         -w "%{http_code}" \
-        -H "Authorization: Bearer ${token}" \
-        -H "anthropic-beta: oauth-2025-04-20" \
         "$CLAUDE_USAGE_API" 2>/dev/null || true)
     API_RETRY_AFTER=$(__extract_retry_after_seconds "$header_file" || true)
 
     API_RESPONSE=$(cat "$body_file" 2>/dev/null || true)
-    rm -f "$header_file" "$body_file"
+    __call_usage_api_cleanup_temp_dir "$temp_dir"
+    trap - EXIT HUP INT TERM
 }
 
 # HTTPヘッダーから Retry-After 秒値を抽出

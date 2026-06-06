@@ -106,6 +106,11 @@ assert_contains "run_segment" "$SEGMENT"
 
 # APIエンドポイントの正確性
 assert_contains_any "https://api.anthropic.com/api/oauth/usage" "$SEGMENT" "$SEGMENT_API"
+assert_contains "--config" "$SEGMENT_API"
+assert_not_contains '-H "Authorization: Bearer' "$SEGMENT_API"
+assert_contains "__call_usage_api_cleanup_temp_dir" "$SEGMENT_API"
+assert_contains "trap '__call_usage_api_cleanup_temp_dir" "$SEGMENT_API"
+assert_contains "trap - EXIT HUP INT TERM" "$SEGMENT_API"
 
 # クレデンシャルパスとキーの正確性
 assert_contains_any ".claude/.credentials.json" "$SEGMENT" "$SEGMENT_API"
@@ -273,13 +278,23 @@ assert_text_contains "%#[default]（〜21:00） 7d:" "$sanitize_rendered"
 # reset時刻が不明な場合は、（〜...）表記を出さず、色は実使用率閾値へフォールバック
 unknown_reset_dir="$tmp_dir/unknown_reset"
 unknown_reset_bin_dir="$tmp_dir/unknown_reset_bin"
+unknown_reset_args_file="$tmp_dir/unknown_reset_curl_args.log"
+unknown_reset_config_file="$tmp_dir/unknown_reset_curl_config_path.log"
 mkdir -p "$unknown_reset_dir" "$unknown_reset_bin_dir"
 cat >"$unknown_reset_bin_dir/curl" <<'EOF'
 #!/usr/bin/env bash
 header_file=""
 body_file=""
+config_file=""
+if [ -n "${CURL_ARGS_LOG:-}" ]; then
+    printf '%s\n' "$*" > "$CURL_ARGS_LOG"
+fi
 while [ "$#" -gt 0 ]; do
     case "$1" in
+        --config)
+            config_file="$2"
+            shift 2
+            ;;
         -D)
             header_file="$2"
             shift 2
@@ -296,6 +311,12 @@ while [ "$#" -gt 0 ]; do
             ;;
     esac
 done
+if [ -n "$config_file" ] && [ ! -r "$config_file" ]; then
+    exit 44
+fi
+if [ -n "${CURL_CONFIG_PATH_LOG:-}" ]; then
+    printf '%s\n' "$config_file" > "$CURL_CONFIG_PATH_LOG"
+fi
 printf 'HTTP/2 200\r\n\r\n' > "$header_file"
 printf '{"five_hour":{"utilization":90},"seven_day":{"utilization":55}}' > "$body_file"
 printf '200'
@@ -313,12 +334,25 @@ __get_access_token() {
     echo "dummy-token"
 }
 
+export CURL_ARGS_LOG="$unknown_reset_args_file"
+export CURL_CONFIG_PATH_LOG="$unknown_reset_config_file"
 unknown_reset_rendered="$(run_segment)"
+unset CURL_ARGS_LOG
+unset CURL_CONFIG_PATH_LOG
 assert_text_contains '5h:#[fg=#E06C75]90%#[default]' "$unknown_reset_rendered"
 assert_text_contains '7d:#[fg=#E5C07B]55%#[default]' "$unknown_reset_rendered"
 assert_text_not_contains '（〜' "$unknown_reset_rendered"
 assert_text_not_contains '--:00' "$unknown_reset_rendered"
 assert_text_not_contains '--:--' "$unknown_reset_rendered"
+unknown_reset_curl_args="$(cat "$unknown_reset_args_file")"
+assert_text_contains '--config' "$unknown_reset_curl_args"
+assert_text_not_contains 'dummy-token' "$unknown_reset_curl_args"
+assert_text_not_contains 'Authorization: Bearer' "$unknown_reset_curl_args"
+unknown_reset_curl_config_path="$(cat "$unknown_reset_config_file")"
+if [ -e "$unknown_reset_curl_config_path" ]; then
+    echo "ASSERTION FAILED: expected temporary curl config to be removed" >&2
+    exit 1
+fi
 
 # 429時は stale cache + rate limited を返し、Retry-After中は再試行しない
 retry_cache_dir="$tmp_dir/retry_cache"
