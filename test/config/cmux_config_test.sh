@@ -45,6 +45,10 @@ assert_json_true '.shortcuts.bindings.selectWorkspaceByNumber == ["ctrl+q", "1"]
 assert_json_true '.commands[] | select(.name == "AI Workspace") | .workspace.layout.split == 0.6' "cmux should provide the AI workspace layout"
 assert_json_true '.commands[] | select(.name == "AI Workspace") | .workspace.layout.children[0].pane.surfaces[0].command | contains("DOTFILES_CLAUDE_ARGS")' "cmux should use local claude args instead of hard-coded unsafe flags"
 assert_json_true '.commands[] | select(.name == "AI Workspace") | .workspace.layout.children[1].children[0].pane.surfaces[0].command | contains("DOTFILES_CODEX_ARGS")' "cmux should use local codex args instead of hard-coded unsafe flags"
+assert_json_true '.commands[] | select(.name == "AI Workspace") | .workspace.layout.children[0].pane.surfaces[0].command | contains(".local/bin/dotfiles-ai-run") and contains(" claude ")' "cmux should pass claude args through the safe launcher"
+assert_json_true '.commands[] | select(.name == "AI Workspace") | .workspace.layout.children[1].children[0].pane.surfaces[0].command | contains(".local/bin/dotfiles-ai-run") and contains(" codex ")' "cmux should pass codex args through the safe launcher"
+assert_json_true '.commands[] | select(.name == "AI Workspace") | .workspace.layout.children[0].pane.surfaces[0].command | contains("sh -lc") | not' "cmux should not re-parse claude args with sh -lc"
+assert_json_true '.commands[] | select(.name == "AI Workspace") | .workspace.layout.children[1].children[0].pane.surfaces[0].command | contains("sh -lc") | not' "cmux should not re-parse codex args with sh -lc"
 
 assert_contains 'set_config_file_target "/config/cmux/cmux.json" "${config_home}/cmux/cmux.json"' "$COMMON_LIB"
 

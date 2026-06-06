@@ -141,7 +141,7 @@
                   {
                     "type": "terminal",
                     "name": "Claude",
-                    "command": "exec sh -lc 'set -- claude ${DOTFILES_CLAUDE_ARGS:-}; exec \"$@\"' sh",
+                    "command": "exec \"${HOME}/.local/bin/dotfiles-ai-run\" claude \"${DOTFILES_CLAUDE_ARGS:-}\"",
                     "focus": true
                   }
                 ]
@@ -157,7 +157,7 @@
                       {
                         "type": "terminal",
                         "name": "Codex",
-                        "command": "exec sh -lc 'set -- codex ${DOTFILES_CODEX_ARGS:-}; exec \"$@\"' sh"
+                        "command": "exec \"${HOME}/.local/bin/dotfiles-ai-run\" codex \"${DOTFILES_CODEX_ARGS:-}\""
                       }
                     ]
                   }
