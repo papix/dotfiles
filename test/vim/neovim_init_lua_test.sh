@@ -39,8 +39,14 @@ assert_contains 'local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"' "
 assert_contains 'pcall(require, "lazy")' "$BOOTSTRAP_LUA"
 assert_contains 'lazy.setup("plugins",' "$BOOTSTRAP_LUA"
 
-# 期待: SSH + tmux環境ではOSC52をフォールバックとして使う
-assert_contains 'if vim.env.SSH_CONNECTION and vim.env.TMUX then' "$CLIPBOARD_LUA"
+# 期待: tmux内のリモート/ヘッドレス環境ではOSC52をフォールバックとして使う
+assert_contains 'local function env_present(name)' "$CLIPBOARD_LUA"
+assert_contains 'local function has_local_clipboard()' "$CLIPBOARD_LUA"
+assert_contains 'vim.fn.executable("xsel")' "$CLIPBOARD_LUA"
+assert_contains 'vim.fn.executable("waycopy")' "$CLIPBOARD_LUA"
+assert_contains 'local function is_remote_session()' "$CLIPBOARD_LUA"
+assert_contains 'if env_present("TMUX") and (is_remote_session() or not has_local_clipboard()) then' "$CLIPBOARD_LUA"
+assert_not_contains 'SSH_CONNECTION and vim.env.TMUX' "$CLIPBOARD_LUA"
 assert_contains 'vim.g.clipboard = "osc52"' "$CLIPBOARD_LUA"
 
 # 期待: Neovim固有設定はvimrcから移管する

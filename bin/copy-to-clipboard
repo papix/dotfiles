@@ -3,6 +3,39 @@ set -euo pipefail
 # クリップボードコピースクリプト（OSC52優先 + フォールバック）
 # リモート環境を優先し、必要に応じてローカル手段にフォールバックする
 
+COPY_TO_CLIPBOARD_TEMP_FILE=""
+
+cleanup_copy_temp_file() {
+    if [[ -n "${COPY_TO_CLIPBOARD_TEMP_FILE:-}" ]]; then
+        rm -f "$COPY_TO_CLIPBOARD_TEMP_FILE"
+        COPY_TO_CLIPBOARD_TEMP_FILE=""
+    fi
+}
+
+trap cleanup_copy_temp_file EXIT
+trap 'cleanup_copy_temp_file; exit 129' HUP
+trap 'cleanup_copy_temp_file; exit 130' INT
+trap 'cleanup_copy_temp_file; exit 143' TERM
+
+tmux_pane_tty() {
+    if [[ -z "${TMUX:-}" ]]; then
+        return 1
+    fi
+    if ! command -v tmux >/dev/null 2>&1; then
+        return 1
+    fi
+
+    local pane_tty=""
+    if [[ -n "${TMUX_PANE:-}" ]]; then
+        pane_tty="$(tmux display-message -p -t "$TMUX_PANE" '#{pane_tty}' 2>/dev/null || true)"
+    else
+        pane_tty="$(tmux display-message -p '#{pane_tty}' 2>/dev/null || true)"
+    fi
+
+    [[ -n "$pane_tty" && -w "$pane_tty" ]] || return 1
+    printf '%s\n' "$pane_tty"
+}
+
 can_use_osc52() {
     if [[ -n "${DISABLE_OSC52:-}" ]]; then
         return 1
@@ -10,26 +43,39 @@ can_use_osc52() {
     if ! command -v base64 >/dev/null 2>&1; then
         return 1
     fi
-    if ! [[ -t 1 ]]; then
-        return 1
-    fi
     case "${TERM:-}" in
     "" | dumb | unknown)
         return 1
         ;;
     esac
-    return 0
+    if [[ -t 1 ]]; then
+        return 0
+    fi
+    if tmux_pane_tty >/dev/null; then
+        return 0
+    fi
+    return 1
 }
 
 print_osc52_sequence() {
     local encoded="$1"
+    local sequence=""
 
-    # tmux環境ではpassthroughシーケンスでラップ
+    # tmux環境ではpassthroughシーケンスでラップし、mosh互換性のためOSC52はBELで終端する
     if [[ -n "${TMUX:-}" ]]; then
-        printf '%b' "\033Ptmux;\033\033]52;c;${encoded}\033\033\\\033\\"
+        printf -v sequence '%b' "\033Ptmux;\033\033]52;c;${encoded}\007\033\\"
     else
-        printf '%b' "\033]52;c;${encoded}\033\\"
+        printf -v sequence '%b' "\033]52;c;${encoded}\007"
     fi
+
+    if [[ -t 1 ]]; then
+        printf '%s' "$sequence"
+        return 0
+    fi
+
+    local pane_tty=""
+    pane_tty="$(tmux_pane_tty)" || return 1
+    { printf '%s' "$sequence" >"$pane_tty"; } 2>/dev/null
 }
 
 osc52_copy_text() {
@@ -39,16 +85,15 @@ osc52_copy_text() {
     local encoded
     encoded=$(printf '%s' "$input" | base64 | tr -d '\n')
     print_osc52_sequence "$encoded"
-    return 0
 }
 
-osc52_copy_stream() {
+osc52_copy_file() {
+    local input_file="$1"
     can_use_osc52 || return 1
 
     local encoded
-    encoded=$(base64 | tr -d '\n')
+    encoded=$(base64 <"$input_file" | tr -d '\n')
     print_osc52_sequence "$encoded"
-    return 0
 }
 
 copy_with_fallback_text() {
@@ -75,25 +120,51 @@ copy_with_fallback_text() {
     return 1
 }
 
-copy_with_fallback_stream() {
+copy_with_fallback_file() {
+    local input_file="$1"
+
     # macOS
     if command -v pbcopy >/dev/null 2>&1; then
-        pbcopy
+        pbcopy <"$input_file"
         return 0
     fi
 
     # Linux X11 (xclip)
     if command -v xclip >/dev/null 2>&1 && [[ -n "${DISPLAY:-}" ]]; then
-        xclip -selection clipboard
+        xclip -selection clipboard <"$input_file"
         return 0
     fi
 
     # Linux Wayland (wl-copy)
     if command -v wl-copy >/dev/null 2>&1 && [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
-        wl-copy
+        wl-copy <"$input_file"
         return 0
     fi
 
+    return 1
+}
+
+copy_stream_with_replay() {
+    COPY_TO_CLIPBOARD_TEMP_FILE="$(mktemp "${TMPDIR:-/tmp}/copy-to-clipboard.XXXXXX")" || return 1
+    chmod 600 "$COPY_TO_CLIPBOARD_TEMP_FILE" 2>/dev/null || true
+
+    # stdinは再読込できないため、一度安全な一時ファイルに退避して再試行可能にする
+    if ! cat >"$COPY_TO_CLIPBOARD_TEMP_FILE"; then
+        cleanup_copy_temp_file
+        return 1
+    fi
+
+    if osc52_copy_file "$COPY_TO_CLIPBOARD_TEMP_FILE"; then
+        cleanup_copy_temp_file
+        return 0
+    fi
+
+    if copy_with_fallback_file "$COPY_TO_CLIPBOARD_TEMP_FILE"; then
+        cleanup_copy_temp_file
+        return 0
+    fi
+
+    cleanup_copy_temp_file
     return 1
 }
 
@@ -116,12 +187,8 @@ main() {
             return 0
         fi
     else
-        # stdin は変数に取り込まず、そのまま転送して末尾改行を保持する
-        if osc52_copy_stream; then
-            return 0
-        fi
-
-        if copy_with_fallback_stream; then
+        # stdin は末尾改行を保持したまま、失敗時のフォールバックにも同じ内容を渡す
+        if copy_stream_with_replay; then
             return 0
         fi
     fi
