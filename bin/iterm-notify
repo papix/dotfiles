@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+Usage: iterm-notify [--title TITLE] [--stdin] [--print] [MESSAGE...]
+
+Send an iTerm2 OSC 9 notification from local or remote shells.
+
+Options:
+  -t, --title TITLE  Prefix the notification body with TITLE.
+      --stdin        Read the notification body from stdin.
+      --print        Print the escape sequence to stdout.
+  -h, --help         Show this help.
+USAGE
+}
+
+sanitize_message() {
+    local message="$1"
+
+    # 端末制御の注入を避けるため、OSC終端とESCは除去する
+    message="${message//$'\033'/}"
+    message="${message//$'\007'/}"
+    message="${message//$'\r'/ }"
+    message="${message//$'\n'/ }"
+    printf '%s' "$message"
+}
+
+build_message() {
+    local title="$1"
+    local body="$2"
+
+    if [[ -n "$title" && -n "$body" ]]; then
+        printf '%s: %s' "$title" "$body"
+    elif [[ -n "$title" ]]; then
+        printf '%s' "$title"
+    else
+        printf '%s' "$body"
+    fi
+}
+
+build_sequence() {
+    local message="$1"
+
+    if [[ -n "${TMUX:-}" ]]; then
+        printf '\033Ptmux;\033\033]9;%s\007\033\134' "$message"
+    else
+        printf '\033]9;%s\007' "$message"
+    fi
+}
+
+mark_tmux_window_notified() {
+    local window_flags
+    local window_target
+
+    [[ -n "${TMUX:-}" ]] || return 0
+    [[ -n "${TMUX_PANE:-}" ]] || return 0
+    command -v tmux >/dev/null 2>&1 || return 0
+
+    window_flags="$(tmux display-message -p -t "$TMUX_PANE" '#{window_flags}' 2>/dev/null || true)"
+    [[ "$window_flags" != *"*"* ]] || return 0
+
+    window_target="$(tmux display-message -p -t "$TMUX_PANE" '#{window_id}' 2>/dev/null || true)"
+    [[ -n "$window_target" ]] || return 0
+
+    tmux set-option -w -q -t "$window_target" @tmux_alert_notified 1 >/dev/null 2>&1 || true
+}
+
+is_writable_terminal_path() {
+    local tty_path="$1"
+
+    [[ -w "$tty_path" ]] || return 1
+    [[ -c "$tty_path" || -p "$tty_path" ]] || return 1
+}
+
+emit_sequence() {
+    local sequence="$1"
+    local print_to_stdout="$2"
+    local tty_path="${ITERM_NOTIFY_TTY_PATH:-/dev/tty}"
+
+    if [[ "$print_to_stdout" == 1 ]]; then
+        printf '%s' "$sequence"
+        return 0
+    fi
+
+    if [[ -t 1 ]]; then
+        printf '%s' "$sequence"
+        return 0
+    fi
+
+    if is_writable_terminal_path "$tty_path"; then
+        if { printf '%s' "$sequence" >"$tty_path"; } 2>/dev/null; then
+            return 0
+        fi
+    fi
+
+    if [[ -e "$tty_path" && ! -c "$tty_path" && ! -p "$tty_path" ]]; then
+        echo "Error: Terminal path is not a character device or pipe." >&2
+        return 1
+    fi
+
+    # Codex/CIなど制御端末のない環境では通知できないため、best-effortで成功扱いにする
+    return 0
+}
+
+main() {
+    local title=""
+    local read_stdin=0
+    local print_to_stdout=0
+    local body
+    local message
+    local sequence
+
+    while (($# > 0)); do
+        case "$1" in
+        -t | --title)
+            if (($# < 2)); then
+                echo "Error: --title requires a value." >&2
+                return 2
+            fi
+            title="$2"
+            shift 2
+            ;;
+        --stdin)
+            read_stdin=1
+            shift
+            ;;
+        --print)
+            print_to_stdout=1
+            shift
+            ;;
+        -h | --help)
+            usage
+            return 0
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            echo "Error: Unknown option: $1" >&2
+            return 2
+            ;;
+        *)
+            break
+            ;;
+        esac
+    done
+
+    if [[ "$read_stdin" == 1 ]]; then
+        body="$(cat)"
+    elif (($# > 0)); then
+        body="$*"
+    else
+        body="done"
+    fi
+
+    message="$(build_message "$(sanitize_message "$title")" "$(sanitize_message "$body")")"
+    sequence="$(build_sequence "$message")"
+    emit_sequence "$sequence" "$print_to_stdout"
+
+    if [[ "$print_to_stdout" != 1 ]]; then
+        mark_tmux_window_notified
+    fi
+}
+
+main "$@"

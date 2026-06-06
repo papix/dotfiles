@@ -25,12 +25,13 @@ assert_not_contains() {
 }
 
 # 期待: bell通知は current/other を問わず扱い、activity/silenceは通知しない
+assert_contains "set -gq allow-passthrough all" "$TMUX_CONF"
 assert_contains "set -g bell-action any" "$TMUX_CONF"
 assert_contains "set -gq activity-action none" "$TMUX_CONF"
 assert_contains "set -gq silence-action none" "$TMUX_CONF"
 assert_contains "setw -g monitor-bell on" "$TMUX_CONF"
 
-# 期待: 視覚通知は抑制してOS通知へ集約する
+# 期待: 視覚通知は抑制して端末側のbellへ寄せる
 assert_contains "set -g visual-bell off" "$TMUX_CONF"
 assert_contains "set -g visual-activity off" "$TMUX_CONF"
 assert_contains "set -gq visual-silence off" "$TMUX_CONF"
@@ -39,14 +40,7 @@ assert_contains "set -gq visual-silence off" "$TMUX_CONF"
 assert_contains "setw -g monitor-activity off" "$TMUX_CONF"
 assert_contains "setw -g monitor-silence 0" "$TMUX_CONF"
 
-# 期待: bell hook のみ詳細通知スクリプトを呼び出す
-assert_contains "set-hook -g alert-bell 'run-shell \"command -v tmux-alert-notify" "$TMUX_CONF"
-assert_contains "tmux-alert-notify bell" "$TMUX_CONF"
-assert_not_contains "tmux-alert-notify activity" "$TMUX_CONF"
-assert_not_contains "tmux-alert-notify silence" "$TMUX_CONF"
-assert_contains "#{q:session_name}" "$TMUX_CONF"
-assert_contains "#{q:window_name}" "$TMUX_CONF"
-assert_contains "#{q:pane_title}" "$TMUX_CONF"
-assert_contains "#{q:pane_current_path}" "$TMUX_CONF"
+# 期待: bell は端末へ通し、補助通知スクリプトは使わない
+assert_not_contains "set-hook -g alert-bell" "$TMUX_CONF"
 
 echo "alert_notifications_test: ok"
