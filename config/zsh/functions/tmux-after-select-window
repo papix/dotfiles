@@ -4,10 +4,15 @@ set -euo pipefail
 last_active_pane="${1:-}"
 session_target="${2:-}"
 client_target="${3:-}"
+window_target="${4:-}"
 config_home="${XDG_CONFIG_HOME:-${HOME}/.config}"
 
 if [[ -n "$last_active_pane" ]]; then
     tmux select-pane -t "$last_active_pane" >/dev/null 2>&1 || true
+fi
+
+if [[ -n "$window_target" ]]; then
+    tmux set-option -w -q -t "$window_target" -u @tmux_alert_notified >/dev/null 2>&1 || true
 fi
 
 if [[ -x "${config_home}/zsh/functions/tmux-status-line-refresh" ]]; then

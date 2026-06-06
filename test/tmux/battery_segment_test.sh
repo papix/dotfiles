@@ -34,4 +34,20 @@ EOF
 
 assert_eq "cached-battery" "$output" "battery segment should return fresh cached output on GNU stat systems"
 
+empty_power_supply="$tmp_dir/power_supply"
+stderr_file="$tmp_dir/battery.stderr"
+mkdir -p "$empty_power_supply"
+
+linux_output="$(
+    SEGMENT="$SEGMENT" POWER_SUPPLY_DIR="$empty_power_supply" bash <<'EOF' 2>"$stderr_file"
+set -euo pipefail
+source "$SEGMENT"
+TMUX_POWERLINE_SEG_BATTERY_POWER_SUPPLY_DIR="$POWER_SUPPLY_DIR"
+__linux_get_bat
+EOF
+)"
+
+assert_eq "" "$linux_output" "battery segment should return empty output when Linux has no battery"
+assert_eq "" "$(cat "$stderr_file")" "battery segment should not print grep errors when Linux has no battery"
+
 echo "battery_segment_test: ok"

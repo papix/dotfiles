@@ -55,11 +55,11 @@ if [ -z "$TMUX_POWERLINE_WINDOW_STATUS_FORMAT" ]; then
     TMUX_POWERLINE_WINDOW_STATUS_FORMAT=(
         "#[fg=colour234,bg=colour235]"
         "$TMUX_POWERLINE_DEFAULT_LEFTSIDE_SEPARATOR"
-        "#{?window_bell_flag,#[#{E:@tp_window_idx_bell_style}],#{?#{||:#{window_activity_flag},#{window_silence_flag}},#[#{E:@tp_window_idx_activity_style}],#[#{E:@tp_window_idx_style}]}}"
+        "#{?#{@tmux_alert_notified},#[#{E:@tp_window_idx_notify_style}],#{?window_bell_flag,#[#{E:@tp_window_idx_bell_style}],#{?#{||:#{window_activity_flag},#{window_silence_flag}},#[#{E:@tp_window_idx_activity_style}],#[#{E:@tp_window_idx_style}]}}}"
         " #I#{?window_flags,#F, } "
         "#[fg=colour235,bg=colour236]"
         "$TMUX_POWERLINE_SEPARATOR_RIGHT_BOLD"
-        "#[#{E:@tp_window_name_style}]"
+        "#{?#{@tmux_alert_notified},#[#{E:@tp_window_name_notify_style}],#[#{E:@tp_window_name_style}]}"
         " #W "
         "#[fg=colour236,bg=colour234]"
         "$TMUX_POWERLINE_DEFAULT_LEFTSIDE_SEPARATOR"

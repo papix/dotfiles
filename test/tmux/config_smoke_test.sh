@@ -30,6 +30,43 @@ if [[ "$monitor_bell" != "on" ]]; then
     exit 1
 fi
 
+allow_passthrough="$(tmux -L "$socket_name" show -wgv allow-passthrough)"
+if [[ "$allow_passthrough" != "all" ]]; then
+    echo "ASSERTION FAILED: expected allow-passthrough=all, got '$allow_passthrough'" >&2
+    exit 1
+fi
+
+base_index="$(tmux -L "$socket_name" show -gv base-index)"
+if [[ "$base_index" != "1" ]]; then
+    echo "ASSERTION FAILED: expected base-index=1, got '$base_index'" >&2
+    exit 1
+fi
+
+renumber_windows="$(tmux -L "$socket_name" show -gv renumber-windows)"
+if [[ "$renumber_windows" != "on" ]]; then
+    echo "ASSERTION FAILED: expected renumber-windows=on, got '$renumber_windows'" >&2
+    exit 1
+fi
+
+new_window_binding="$(tmux -L "$socket_name" list-keys -T prefix c)"
+if [[ "$new_window_binding" != *'new-window -a -c "#{pane_current_path}"'* ]]; then
+    echo "ASSERTION FAILED: expected prefix+c to create a window after the current window" >&2
+    echo "  actual: $new_window_binding" >&2
+    exit 1
+fi
+
+pane_break_binding="$(tmux -L "$socket_name" list-keys -T prefix o 2>/dev/null || true)"
+if [[ "$pane_break_binding" != *"break-pane"* ]]; then
+    echo "ASSERTION FAILED: expected prefix+o to run break-pane, got '$pane_break_binding'" >&2
+    exit 1
+fi
+
+terminal_overrides="$(tmux -L "$socket_name" show -sgv terminal-overrides)"
+if [[ "$terminal_overrides" != *'xterm*:Ms=\E]52;c;%p2%s\007'* ]]; then
+    echo "ASSERTION FAILED: expected terminal-overrides to include mosh-compatible OSC52 Ms, got '$terminal_overrides'" >&2
+    exit 1
+fi
+
 tmux -L "$socket_name" kill-server
 
 echo "config_smoke_test: ok"

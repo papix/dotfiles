@@ -18,22 +18,81 @@ function tmux_git_window_name_is_excluded_path() {
 
 function tmux_git_window_name_repo_label_from_root() {
     local repo_path="$1"
+    local label_mode="${2:-short}"
     local label=""
+    local worktree_name=""
 
-    if typeset -f tmux_git_repo_label_from_root >/dev/null 2>&1; then
+    if [[ "$label_mode" == "full" ]] && typeset -f tmux_git_repo_full_label_from_root >/dev/null 2>&1; then
+        label="$(tmux_git_repo_full_label_from_root "$repo_path")" || label=""
+    elif typeset -f tmux_git_repo_label_from_root >/dev/null 2>&1; then
         label="$(tmux_git_repo_label_from_root "$repo_path")" || label=""
     fi
 
-    if [[ -n "$label" ]]; then
-        print -r -- "$label"
+    if [[ -z "$label" ]]; then
+        label="${repo_path##*/}"
+    fi
+
+    worktree_name="$(tmux_git_window_name_worktree_name_from_root "$repo_path" 2>/dev/null || true)"
+    if [[ -n "$worktree_name" ]]; then
+        label="${label}:${worktree_name}"
+    fi
+
+    print -r -- "$label"
+}
+
+function tmux_git_window_name_trim_trailing_slash() {
+    local target_path="$1"
+
+    if [[ "$target_path" == "/" ]]; then
+        print -r -- "/"
         return 0
     fi
 
-    print -r -- "${repo_path##*/}"
+    print -r -- "${target_path%/}"
+}
+
+function tmux_git_window_name_worktree_name_from_root() {
+    local repo_path="$1"
+    local worktree_base="${WORKTREE_BASE_DIR:-${HOME}/.worktrees}"
+    local trimmed_repo_path
+    local trimmed_worktree_base
+    local relative_path
+    local owner
+    local repo_name
+    local worktree_name
+
+    trimmed_repo_path="$(tmux_git_window_name_trim_trailing_slash "$repo_path")"
+    trimmed_worktree_base="$(tmux_git_window_name_trim_trailing_slash "$worktree_base")"
+
+    if [[ "$trimmed_worktree_base" != "/" && "$trimmed_repo_path" == "$trimmed_worktree_base"/github.com/* ]]; then
+        relative_path="${trimmed_repo_path#"$trimmed_worktree_base"/github.com/}"
+        owner="${relative_path%%/*}"
+        [[ "$relative_path" != "$owner" ]] || return 1
+
+        relative_path="${relative_path#*/}"
+        repo_name="${relative_path%%/*}"
+        [[ -n "$repo_name" && "$relative_path" != "$repo_name" ]] || return 1
+
+        worktree_name="${relative_path#*/}"
+        [[ -n "$worktree_name" ]] || return 1
+        print -r -- "$worktree_name"
+        return 0
+    fi
+
+    if [[ "$trimmed_repo_path" == /var/tmp/vibe-kanban/worktrees/* ]]; then
+        relative_path="${trimmed_repo_path#/var/tmp/vibe-kanban/worktrees/}"
+        worktree_name="${relative_path%%/*}"
+        [[ -n "$worktree_name" && "$relative_path" != "$worktree_name" ]] || return 1
+        print -r -- "$worktree_name"
+        return 0
+    fi
+
+    return 1
 }
 
 function tmux_git_window_name_label_from_path() {
     local target_path="$1"
+    local label_mode="${2:-short}"
     local repo_path
 
     tmux_git_window_name_is_excluded_path "$target_path" && return 1
@@ -41,7 +100,7 @@ function tmux_git_window_name_label_from_path() {
     repo_path="$(git -C "$target_path" rev-parse --show-toplevel 2>/dev/null)" || return 1
     [[ -z "$repo_path" ]] && return 1
 
-    tmux_git_window_name_repo_label_from_root "$repo_path"
+    tmux_git_window_name_repo_label_from_root "$repo_path" "$label_mode"
 }
 
 function tmux_git_window_name_window_target_from_pane() {
@@ -58,6 +117,7 @@ function tmux_git_window_name_window_target_from_pane() {
 
 function tmux_git_window_name_collect_window_labels() {
     local pane_target="$1"
+    local label_mode="${2:-short}"
     local window_target
     local list_panes_output
     local line
@@ -84,7 +144,7 @@ function tmux_git_window_name_collect_window_labels() {
         pane_path="$line"
         [[ "$pane_path" == *$'\t'* ]] && pane_path="${pane_path#*$'\t'}"
 
-        label="$(tmux_git_window_name_label_from_path "$pane_path")" || continue
+        label="$(tmux_git_window_name_label_from_path "$pane_path" "$label_mode")" || continue
         [[ -z "${seen_labels[$label]:-}" ]] || continue
 
         labels+=("$label")
@@ -104,10 +164,11 @@ function tmux_git_window_name_collect_window_labels() {
 
 function tmux_git_window_name_fallback_title() {
     local target_path="$1"
+    local label_mode="${2:-short}"
     local window_title="${target_path##*/}"
     local label
 
-    label="$(tmux_git_window_name_label_from_path "$target_path")" || {
+    label="$(tmux_git_window_name_label_from_path "$target_path" "$label_mode")" || {
         print -r -- "$window_title"
         return 0
     }
@@ -119,6 +180,7 @@ function tmux_git_window_name_refresh_window() {
     local window_target="$1"
     local fallback_path
     local window_title
+    local full_window_title
 
     [[ -n "$window_target" ]] || return 1
 
@@ -127,7 +189,13 @@ function tmux_git_window_name_refresh_window() {
         window_title="$(tmux_git_window_name_fallback_title "$fallback_path")"
     }
 
+    full_window_title="$(tmux_git_window_name_collect_window_labels "$window_target" full)" || {
+        fallback_path="$(tmux display-message -p -t "$window_target" '#{pane_current_path}' 2>/dev/null)" || fallback_path="$PWD"
+        full_window_title="$(tmux_git_window_name_fallback_title "$fallback_path" full)"
+    }
+
     tmux rename-window -t "$window_target" "$window_title"
+    tmux set-option -w -q -t "$window_target" @tmux_window_full_name "$full_window_title" >/dev/null 2>&1 || true
 }
 
 function tmux-git-window-name() {

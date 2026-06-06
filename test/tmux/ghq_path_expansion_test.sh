@@ -26,6 +26,9 @@ assert_not_contains() {
 
 assert_contains 'git_repository_helper.sh' "$GIT_REPO_SEGMENT"
 assert_contains 'git_repository_helper.sh' "$GIT_STATUS_SEGMENT"
+assert_contains 'tmux_git_repo_github_short_label()' "$GIT_REPO_HELPER"
+assert_contains 'tmux_git_repo_github_full_label()' "$GIT_REPO_HELPER"
+assert_contains 'tmux_git_repo_full_label_from_root()' "$GIT_REPO_HELPER"
 # shellcheck disable=SC2016
 assert_contains '${trimmed_repo_path#"$HOME"/.ghq/github.com/}' "$GIT_REPO_HELPER"
 # shellcheck disable=SC2016

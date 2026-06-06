@@ -47,7 +47,7 @@ run_segment() {
 
     if [[ -n "$repo_path" ]]; then
         local output=""
-        output="$(tmux_git_repo_label_from_root "$repo_path" 2>/dev/null)" || output=""
+        output="$(tmux_git_repo_full_label_from_root "$repo_path" 2>/dev/null)" || output=""
         [[ -n "$output" ]] && echo "$output"
     fi
 }

@@ -182,8 +182,14 @@ __generate_hearts() {
 __linux_get_bat() {
     local total_full=0
     local total_now=0
+    local power_supply_dir="${TMUX_POWERLINE_SEG_BATTERY_POWER_SUPPLY_DIR:-/sys/class/power_supply}"
+    local type_file
 
-    while read -r bat; do
+    for type_file in "$power_supply_dir"/*/type; do
+        [ -r "$type_file" ] || continue
+        grep -qx "Battery" "$type_file" || continue
+
+        local bat="${type_file%/type}"
         local full="$bat/charge_full"
         local now="$bat/charge_now"
 
@@ -202,7 +208,7 @@ __linux_get_bat() {
             total_full=$((total_full + bf))
             total_now=$((total_now + bn))
         fi
-    done <<<"$(grep -l "Battery" /sys/class/power_supply/*/type | sed -e 's,/type$,,')"
+    done
 
     if [ "$total_full" -gt 0 ]; then
         if [ "$total_now" -gt "$total_full" ]; then

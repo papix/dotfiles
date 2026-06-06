@@ -1,0 +1,32 @@
+#!/usr/bin/env zsh
+set -euo pipefail
+
+source_pane="${1:-}"
+session_target="${2:-}"
+client_target="${3:-}"
+
+[[ -n "$source_pane" ]] || exit 0
+
+old_window_target="$(tmux display-message -p -t "$source_pane" '#{window_id}' 2>/dev/null)" || old_window_target=""
+new_window_target="$(tmux break-pane -P -F '#{window_id}' -s "$source_pane" 2>/dev/null)" || exit 0
+[[ -n "$new_window_target" ]] || exit 0
+
+config_home="${XDG_CONFIG_HOME:-${HOME}/.config}"
+window_name_function="${config_home}/zsh/functions/tmux-git-window-name"
+status_refresh_script="${config_home}/zsh/functions/tmux-status-line-refresh"
+
+if [[ -f "$window_name_function" ]]; then
+    source "$window_name_function"
+
+    if typeset -f tmux_git_window_name_refresh_window >/dev/null 2>&1; then
+        if [[ -n "$old_window_target" && "$old_window_target" != "$new_window_target" ]]; then
+            tmux_git_window_name_refresh_window "$old_window_target" >/dev/null 2>&1 || true
+        fi
+
+        tmux_git_window_name_refresh_window "$new_window_target" >/dev/null 2>&1 || true
+    fi
+fi
+
+if [[ -x "$status_refresh_script" ]]; then
+    "$status_refresh_script" "$session_target" "$client_target"
+fi

@@ -12,15 +12,37 @@ tmux_git_repo_trim_trailing_slash() {
     printf '%s\n' "${target_path%/}"
 }
 
-tmux_git_repo_github_label() {
+tmux_git_repo_github_short_label() {
+    local _owner="$1"
+    local repo_name="$2"
+
+    printf '%s %s\n' "$(printf '\uf408')" "$repo_name"
+}
+
+tmux_git_repo_github_full_label() {
     local owner="$1"
     local repo_name="$2"
 
     printf '%s %s/%s\n' "$(printf '\uf408')" "$owner" "$repo_name"
 }
 
-tmux_git_repo_label_from_root() {
+tmux_git_repo_worktree_short_label() {
+    local _owner="$1"
+    local repo_name="$2"
+
+    printf '%s %s\n' "$(printf '\ue727')" "$repo_name"
+}
+
+tmux_git_repo_worktree_full_label() {
+    local owner="$1"
+    local repo_name="$2"
+
+    printf '%s %s/%s\n' "$(printf '\ue727')" "$owner" "$repo_name"
+}
+
+tmux_git_repo_label_from_root_with_mode() {
     local repo_path="$1"
+    local label_mode="${2:-short}"
     local worktree_base="${WORKTREE_BASE_DIR:-${HOME}/.worktrees}"
     local trimmed_repo_path
     local trimmed_worktree_base
@@ -42,7 +64,11 @@ tmux_git_repo_label_from_root() {
             repo_name="${relative_path%%/*}"
 
             if [[ -n "$owner" && -n "$repo_name" && "$relative_path" != "$repo_name" ]]; then
-                printf '%s %s\n' "$(printf '\ue727')" "$repo_name"
+                if [[ "$label_mode" == "full" ]]; then
+                    tmux_git_repo_worktree_full_label "$owner" "$repo_name"
+                else
+                    tmux_git_repo_worktree_short_label "$owner" "$repo_name"
+                fi
                 return 0
             fi
         fi
@@ -57,7 +83,7 @@ tmux_git_repo_label_from_root() {
             repo_name="${relative_path%%/*}"
 
             if [[ -n "$worktree_name" && -n "$repo_name" ]]; then
-                printf '%s %s\n' "$(printf '\ue727')" "$repo_name"
+                tmux_git_repo_worktree_short_label "$worktree_name" "$repo_name"
                 return 0
             fi
         fi
@@ -72,7 +98,11 @@ tmux_git_repo_label_from_root() {
             repo_name="${relative_path%%/*}"
 
             if [[ -n "$owner" && -n "$repo_name" ]]; then
-                tmux_git_repo_github_label "$owner" "$repo_name"
+                if [[ "$label_mode" == "full" ]]; then
+                    tmux_git_repo_github_full_label "$owner" "$repo_name"
+                else
+                    tmux_git_repo_github_short_label "$owner" "$repo_name"
+                fi
                 return 0
             fi
         fi
@@ -93,4 +123,12 @@ tmux_git_repo_label_from_root() {
     fi
 
     return 1
+}
+
+tmux_git_repo_label_from_root() {
+    tmux_git_repo_label_from_root_with_mode "$1" short
+}
+
+tmux_git_repo_full_label_from_root() {
+    tmux_git_repo_label_from_root_with_mode "$1" full
 }

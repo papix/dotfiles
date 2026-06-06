@@ -28,9 +28,9 @@ assert_executable() {
 }
 
 # 期待: pane close時にwindow名を再計算するhookがある
-assert_contains "set-hook -g after-select-window 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-after-select-window \\\"#{@last_active_pane}\\\" \\\"#{hook_session}\\\" \\\"#{hook_client}\\\"\"'" "$TMUX_CONF"
-assert_contains "set-hook -g after-kill-pane 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-git-window-name-refresh \\\"#{window_id}\\\" \\\"#{hook_session}\\\" \\\"#{hook_client}\\\"\"'" "$TMUX_CONF"
-assert_contains "set-hook -g pane-exited 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-git-window-name-refresh \\\"#{window_id}\\\" \\\"#{hook_session}\\\" \\\"#{hook_client}\\\"\"'" "$TMUX_CONF"
+assert_contains "set-hook -g after-select-window 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-after-select-window \\\"#{@last_active_pane}\\\" \\\"#{q:session_id}\\\" \\\"#{q:hook_client}\\\" \\\"#{q:window_id}\\\"\"'" "$TMUX_CONF"
+assert_contains "set-hook -g after-kill-pane 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-git-window-name-refresh \\\"#{q:window_id}\\\" \\\"#{q:hook_session}\\\" \\\"#{q:hook_client}\\\"\"'" "$TMUX_CONF"
+assert_contains "set-hook -g pane-exited 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-git-window-name-refresh \\\"#{q:window_id}\\\" \\\"#{q:hook_session}\\\" \\\"#{q:hook_client}\\\"\"'" "$TMUX_CONF"
 
 # 期待: hook先スクリプトが存在し、refresh関数を呼ぶ
 assert_executable "$REFRESH_SCRIPT"
@@ -43,7 +43,9 @@ assert_contains '"${config_home}/zsh/functions/tmux-status-line-refresh"' "$REFR
 assert_contains 'last_active_pane="${1:-}"' "$AFTER_SELECT_WINDOW_SCRIPT"
 assert_contains 'session_target="${2:-}"' "$AFTER_SELECT_WINDOW_SCRIPT"
 assert_contains 'client_target="${3:-}"' "$AFTER_SELECT_WINDOW_SCRIPT"
+assert_contains 'window_target="${4:-}"' "$AFTER_SELECT_WINDOW_SCRIPT"
 assert_contains 'tmux select-pane -t "$last_active_pane"' "$AFTER_SELECT_WINDOW_SCRIPT"
+assert_contains 'tmux set-option -w -q -t "$window_target" -u @tmux_alert_notified' "$AFTER_SELECT_WINDOW_SCRIPT"
 assert_contains '"${config_home}/zsh/functions/tmux-status-line-refresh" "$session_target" "$client_target"' "$AFTER_SELECT_WINDOW_SCRIPT"
 assert_contains 'session_target="${2:-}"' "$REFRESH_SCRIPT"
 assert_contains 'client_target="${3:-}"' "$REFRESH_SCRIPT"
@@ -58,6 +60,7 @@ assert_contains 'if typeset -f tmux-git-window-name >/dev/null 2>&1; then' "$ROO
 # 期待: 関数本体にwindow指定更新用の関数がある
 assert_contains "function tmux_git_window_name_refresh_window()" "$WINDOW_NAME_FUNC"
 assert_contains 'tmux rename-window -t "$window_target" "$window_title"' "$WINDOW_NAME_FUNC"
+assert_contains 'tmux set-option -w -q -t "$window_target" @tmux_window_full_name "$full_window_title"' "$WINDOW_NAME_FUNC"
 
 # 期待: 無効なwindow targetでもhookスクリプトは非0終了しない（tmuxエラーを表に出さない）
 if ! "$REFRESH_SCRIPT" "@999999" >/dev/null 2>&1; then

@@ -21,5 +21,6 @@ assert_contains "if -F '#{>=:#{version},3.2}' 'set -g extended-keys on'" "$TMUX_
 assert_contains "set -g @plugin 'tmux-plugins/tmux-resurrect'" "$TMUX_CONF"
 assert_contains "set -g @plugin 'tmux-plugins/tmux-continuum'" "$TMUX_CONF"
 assert_contains "set -g @continuum-restore 'on'" "$TMUX_CONF"
+assert_contains "set -g @resurrect-capture-pane-contents 'off'" "$TMUX_CONF"
 
 echo "plugin_and_compatibility_test: ok"

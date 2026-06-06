@@ -196,7 +196,7 @@ cd "${repo_one}"
 tmux-git-window-name
 rename_with_target_log="$(cat "${tmux_log}")"
 assert_contains "rename-window -t %3 repo-one | repo-two" "${rename_with_target_log}" "should aggregate unique repos in pane order"
-assert_occurrences "repo-one" "${rename_with_target_log}" "1" "should deduplicate same repository name"
+assert_occurrences "repo-one" "${rename_with_target_log}" "2" "should deduplicate same repository name in short and full titles"
 
 # 期待: pane指定のlist-panesが失敗してもwindow_id解決で集約できる
 export TMUX="session:1.1b"
@@ -249,7 +249,10 @@ cd "${ghq_repo}"
 : > "${tmux_log}"
 tmux-git-window-name
 ghq_log="$(cat "${tmux_log}")"
-assert_contains "dotfiles" "${ghq_log}" "should include ghq repository name"
+ghq_rename_line="$(print -r -- "${ghq_log}" | grep -F 'rename-window' | head -n 1)"
+assert_contains "rename-window -t %5 "$(printf '\uf408')" dotfiles" "${ghq_rename_line}" "should include ghq repository icon and repo name"
+assert_not_contains "papix/" "${ghq_rename_line}" "should not include owner name in the tmux window list title"
+assert_contains "set-option -w -q -t %5 @tmux_window_full_name "$(printf '\uf408')" papix/dotfiles" "${ghq_log}" "should keep the full repository label as a window option"
 
 # 期待: ghq配下の複数repo表示でもGitHub表記を統一する
 export TMUX="session:1.4b"
@@ -262,7 +265,8 @@ cd "${HOME}/.ghq/github.com/papix/dotfiles"
 : > "${tmux_log}"
 tmux-git-window-name
 multi_ghq_log="$(cat "${tmux_log}")"
-assert_contains "rename-window -t %6 "$(printf '\uf408')" papix/dotfiles | "$(printf '\uf408')" example-owner/example-repo" "${multi_ghq_log}" "should use the generic GitHub label when aggregating ghq repositories"
+assert_contains "rename-window -t %6 "$(printf '\uf408')" dotfiles | "$(printf '\uf408')" example-repo" "${multi_ghq_log}" "should omit owner names when aggregating ghq repositories for the window list"
+assert_contains "set-option -w -q -t %6 @tmux_window_full_name "$(printf '\uf408')" papix/dotfiles | "$(printf '\uf408')" example-owner/example-repo" "${multi_ghq_log}" "should keep owner names in the full window label"
 
 # 期待: TMUX_PANEが空ならフォールバックで従来形式を使う
 export TMUX="session:1.5"
@@ -329,6 +333,7 @@ tmux-git-window-name
 worktree_papix_log="$(cat "${tmux_log}")"
 assert_contains "$(printf '\ue727')" "${worktree_papix_log}" "worktree: should include branch icon"
 assert_contains "dotfiles" "${worktree_papix_log}" "worktree papix: should include repo name"
+assert_contains "dotfiles:feature-foo" "${worktree_papix_log}" "worktree papix: should include worktree name"
 assert_not_contains "$(printf '\ue28e')" "${worktree_papix_log}" "worktree papix: should not include owner icon"
 
 # 期待: worktreeパス（任意オーナー）もworktreeアイコン + repo名に統一する
@@ -340,9 +345,12 @@ cd "${worktree_example}"
 : > "${tmux_log}"
 tmux-git-window-name
 worktree_example_log="$(cat "${tmux_log}")"
+worktree_example_rename_line="$(print -r -- "${worktree_example_log}" | grep -F 'rename-window' | head -n 1)"
 assert_contains "$(printf '\ue727')" "${worktree_example_log}" "worktree example: should include branch icon"
 assert_contains "example-repo" "${worktree_example_log}" "worktree example: should include repo name"
-assert_not_contains "example-owner/" "${worktree_example_log}" "worktree example: should not include owner name"
+assert_contains "example-repo:feature-bar" "${worktree_example_rename_line}" "worktree example: should include worktree name in the tmux window list title"
+assert_not_contains "example-owner/" "${worktree_example_rename_line}" "worktree example: should not include owner name in the tmux window list title"
+assert_contains "set-option -w -q -t %21 @tmux_window_full_name "$(printf '\ue727')" example-owner/example-repo:feature-bar" "${worktree_example_log}" "worktree example: should keep owner name in the full window label"
 
 # 期待: worktreeパス（その他オーナー）もworktreeアイコン + repo名に統一する
 export TMUX="session:2.3"
@@ -353,9 +361,12 @@ cd "${worktree_other}"
 : > "${tmux_log}"
 tmux-git-window-name
 worktree_other_log="$(cat "${tmux_log}")"
+worktree_other_rename_line="$(print -r -- "${worktree_other_log}" | grep -F 'rename-window' | head -n 1)"
 assert_contains "$(printf '\ue727')" "${worktree_other_log}" "worktree other: should include branch icon"
 assert_contains "some-repo" "${worktree_other_log}" "worktree other: should include repo name"
-assert_not_contains "other-owner/" "${worktree_other_log}" "worktree other: should not include owner name"
+assert_contains "some-repo:fix-baz" "${worktree_other_rename_line}" "worktree other: should include worktree name in the tmux window list title"
+assert_not_contains "other-owner/" "${worktree_other_rename_line}" "worktree other: should not include owner name in the tmux window list title"
+assert_contains "set-option -w -q -t %22 @tmux_window_full_name "$(printf '\ue727')" other-owner/some-repo:fix-baz" "${worktree_other_log}" "worktree other: should keep owner name in the full window label"
 
 # 期待: 通常のghqリポジトリにはworktreeアイコンが付かない（回帰防止）
 export TMUX="session:2.4"
@@ -380,6 +391,7 @@ tmux-git-window-name
 worktree_trailing_slash_log="$(cat "${tmux_log}")"
 assert_contains "$(printf '\ue727')" "${worktree_trailing_slash_log}" "worktree trailing slash: should include branch icon"
 assert_contains "dotfiles" "${worktree_trailing_slash_log}" "worktree trailing slash: should include repo name"
+assert_contains "dotfiles:trailing-slash-branch" "${worktree_trailing_slash_log}" "worktree trailing slash: should include worktree name"
 assert_not_contains "rename-window -t %24 trailing-slash-branch" "${worktree_trailing_slash_log}" "worktree trailing slash: should not fallback to branch directory name"
 assert_not_contains "$(printf '\ue28e')" "${worktree_trailing_slash_log}" "worktree trailing slash: should not include owner icon"
 
@@ -396,6 +408,7 @@ tmux-git-window-name
 vibe_worktree_log="$(cat "${tmux_log}")"
 assert_contains "$(printf '\ue727')" "${vibe_worktree_log}" "vibe-kanban worktree: should include branch icon"
 assert_contains "dotfiles" "${vibe_worktree_log}" "vibe-kanban worktree: should include repo name"
+assert_contains "dotfiles:task-123" "${vibe_worktree_log}" "vibe-kanban worktree: should include worktree name"
 assert_not_contains "$(printf '\uf408')" "${vibe_worktree_log}" "vibe-kanban worktree: should not include github icon"
 
 # 期待: local pathの使用でPATHが壊れても実gitでrepo判定できること（回帰防止）
