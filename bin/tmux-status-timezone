@@ -1,0 +1,413 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly STATUS_TZ_OPTION="@dotfiles_status_timezone"
+readonly STATUS_LABEL_OPTION="@dotfiles_status_timezone_label"
+readonly DEFAULT_ZONEINFO_DIRS="/usr/share/zoneinfo:/usr/share/lib/zoneinfo"
+
+usage() {
+    cat <<'EOUSAGE'
+Usage:
+  tmux-status-timezone set [timezone-or-alias] [label]
+  tmux-status-timezone <timezone-or-alias> [label]
+  tmux-status-timezone unset
+  tmux-status-timezone show
+
+Examples:
+  tmux-status-timezone set America/Los_Angeles
+  tmux-status-timezone PT
+  tmux-status-timezone CST
+  tmux-status-timezone Taiwan Standard Time
+  tmux-status-timezone Asia/Tokyo JST
+  tmux-status-timezone unset
+EOUSAGE
+}
+
+die() {
+    echo "$1" >&2
+    exit 1
+}
+
+require_tmux() {
+    command -v tmux >/dev/null 2>&1 || die "Error: tmux command not found."
+}
+
+validate_timezone_name() {
+    local timezone="$1"
+
+    [[ -n "$timezone" ]] || return 1
+    [[ "$timezone" != /* ]] || return 1
+    [[ "$timezone" != *..* ]] || return 1
+    [[ "$timezone" =~ ^[A-Za-z0-9_./+-]+$ ]] || return 1
+}
+
+timezone_exists() {
+    local timezone="$1"
+    local zoneinfo_dir
+
+    case "$timezone" in
+    UTC | GMT)
+        return 0
+        ;;
+    esac
+
+    for zoneinfo_dir in $(zoneinfo_dirs); do
+        [[ -f "$zoneinfo_dir/$timezone" ]] && return 0
+    done
+
+    return 1
+}
+
+validate_timezone() {
+    local timezone="$1"
+
+    validate_timezone_name "$timezone" || die "Error: invalid timezone name: $timezone"
+    timezone_exists "$timezone" || die "Error: timezone not found in zoneinfo: $timezone"
+}
+
+timezone_for_alias() {
+    local alias_name=""
+
+    alias_name="$(normalize_alias_name "$1")"
+    case "$alias_name" in
+    UTC | GMT)
+        printf '%s\n' "$alias_name"
+        ;;
+    JST | "JAPAN STANDARD TIME" | "TOKYO STANDARD TIME")
+        printf 'Asia/Tokyo\n'
+        ;;
+    CST | "TAIWAN STANDARD TIME" | "TAIPEI STANDARD TIME")
+        printf 'Asia/Taipei\n'
+        ;;
+    "CHINA STANDARD TIME")
+        printf 'Asia/Shanghai\n'
+        ;;
+    PT | "PACIFIC TIME" | "PACIFIC STANDARD TIME" | "PACIFIC DAYLIGHT TIME")
+        printf 'America/Los_Angeles\n'
+        ;;
+    MT | "MOUNTAIN TIME" | "MOUNTAIN STANDARD TIME" | "MOUNTAIN DAYLIGHT TIME")
+        printf 'America/Denver\n'
+        ;;
+    CT | "CENTRAL TIME" | "CENTRAL STANDARD TIME" | "CENTRAL DAYLIGHT TIME")
+        printf 'America/Chicago\n'
+        ;;
+    ET | "EASTERN TIME" | "EASTERN STANDARD TIME" | "EASTERN DAYLIGHT TIME")
+        printf 'America/New_York\n'
+        ;;
+    KST | "KOREA STANDARD TIME")
+        printf 'Asia/Seoul\n'
+        ;;
+    SGT | "SINGAPORE STANDARD TIME")
+        printf 'Asia/Singapore\n'
+        ;;
+    HKT | "HONG KONG STANDARD TIME")
+        printf 'Asia/Hong_Kong\n'
+        ;;
+    "INDIA STANDARD TIME")
+        printf 'Asia/Kolkata\n'
+        ;;
+    *)
+        return 1
+        ;;
+    esac
+}
+
+label_for_alias() {
+    local alias_name=""
+
+    alias_name="$(normalize_alias_name "$1")"
+    case "$alias_name" in
+    UTC | GMT)
+        printf '%s\n' "$alias_name"
+        ;;
+    JST | "JAPAN STANDARD TIME" | "TOKYO STANDARD TIME")
+        printf 'JST\n'
+        ;;
+    CST | "TAIWAN STANDARD TIME" | "TAIPEI STANDARD TIME" | "CHINA STANDARD TIME")
+        printf 'CST\n'
+        ;;
+    PT | "PACIFIC TIME" | "PACIFIC STANDARD TIME" | "PACIFIC DAYLIGHT TIME")
+        printf 'PT\n'
+        ;;
+    MT | "MOUNTAIN TIME" | "MOUNTAIN STANDARD TIME" | "MOUNTAIN DAYLIGHT TIME")
+        printf 'MT\n'
+        ;;
+    CT | "CENTRAL TIME" | "CENTRAL STANDARD TIME" | "CENTRAL DAYLIGHT TIME")
+        printf 'CT\n'
+        ;;
+    ET | "EASTERN TIME" | "EASTERN STANDARD TIME" | "EASTERN DAYLIGHT TIME")
+        printf 'ET\n'
+        ;;
+    KST | "KOREA STANDARD TIME")
+        printf 'KST\n'
+        ;;
+    SGT | "SINGAPORE STANDARD TIME")
+        printf 'SGT\n'
+        ;;
+    HKT | "HONG KONG STANDARD TIME")
+        printf 'HKT\n'
+        ;;
+    "INDIA STANDARD TIME")
+        printf 'IST\n'
+        ;;
+    *)
+        return 1
+        ;;
+    esac
+}
+
+normalize_alias_name() {
+    printf '%s\n' "$1" |
+        tr '[:lower:]' '[:upper:]' |
+        sed -E 's/[^A-Z0-9]+/ /g; s/^ +//; s/ +$//; s/ +/ /g'
+}
+
+zoneinfo_dirs() {
+    local configured_dirs="${TMUX_STATUS_TIMEZONE_ZONEINFO_DIRS:-$DEFAULT_ZONEINFO_DIRS}"
+    local zoneinfo_dir
+    local -a zoneinfo_dirs_array
+
+    IFS=: read -r -a zoneinfo_dirs_array <<<"$configured_dirs"
+    for zoneinfo_dir in "${zoneinfo_dirs_array[@]}"; do
+        [[ -n "$zoneinfo_dir" ]] || continue
+        [[ -d "$zoneinfo_dir" ]] || continue
+        printf '%s\n' "$zoneinfo_dir"
+    done
+}
+
+list_zoneinfo_timezones() {
+    local zoneinfo_dir="$1"
+
+    find "$zoneinfo_dir" -type f 2>/dev/null |
+        sed "s#^${zoneinfo_dir}/##" |
+        grep -Ev '^(posix/|right/|Etc/|SystemV/|leapseconds|localtime|posixrules|tzdata\.zi|zone\.tab|zone1970\.tab|iso3166\.tab)$'
+}
+
+current_abbreviation_for_timezone() {
+    local timezone="$1"
+
+    TZ="$timezone" date +%Z 2>/dev/null || true
+}
+
+timezone_for_current_abbreviation() {
+    local requested_abbr="${1^^}"
+    local zoneinfo_dir=""
+    local timezone=""
+    local abbreviation=""
+    local matched_timezone=""
+    local match_count=0
+
+    [[ "$requested_abbr" =~ ^[A-Z0-9+-]+$ ]] || return 1
+
+    while IFS= read -r zoneinfo_dir; do
+        while IFS= read -r timezone; do
+            abbreviation="$(current_abbreviation_for_timezone "$timezone")"
+            if [[ "${abbreviation^^}" != "$requested_abbr" ]]; then
+                continue
+            fi
+
+            matched_timezone="$timezone"
+            match_count=$((match_count + 1))
+            if ((match_count > 1)); then
+                echo "Error: ambiguous timezone abbreviation: $1. Use an IANA timezone name." >&2
+                return 2
+            fi
+        done < <(list_zoneinfo_timezones "$zoneinfo_dir")
+    done < <(zoneinfo_dirs)
+
+    if ((match_count == 1)); then
+        printf '%s\n' "$matched_timezone"
+        return 0
+    fi
+
+    return 1
+}
+
+resolve_timezone_input() {
+    local input="$1"
+    local resolved=""
+    local exit_code=0
+
+    resolved="$(timezone_for_alias "$input" 2>/dev/null || true)"
+    if [[ -n "$resolved" ]]; then
+        printf '%s\n' "$resolved"
+        return 0
+    fi
+
+    set +e
+    resolved="$(timezone_for_current_abbreviation "$input")"
+    exit_code=$?
+    set -e
+    if ((exit_code == 0)); then
+        printf '%s\n' "$resolved"
+        return 0
+    fi
+    if ((exit_code == 2)); then
+        exit 1
+    fi
+
+    printf '%s\n' "$input"
+}
+
+label_for_timezone_input() {
+    local input="$1"
+    local label=""
+
+    label="$(label_for_alias "$input" 2>/dev/null || true)"
+    if [[ -n "$label" ]]; then
+        printf '%s\n' "$label"
+        return 0
+    fi
+
+    if timezone_for_current_abbreviation "$input" >/dev/null 2>&1; then
+        printf '%s\n' "${input^^}"
+    fi
+}
+
+select_timezone_argument() {
+    local joined="$*"
+
+    if timezone_for_alias "$joined" >/dev/null 2>&1; then
+        printf '%s\n' "$joined"
+        return 0
+    fi
+
+    printf '%s\n' "${1:-}"
+}
+
+select_label_argument() {
+    local joined="$*"
+
+    if [[ $# -gt 1 ]] && timezone_for_alias "$joined" >/dev/null 2>&1; then
+        return 0
+    fi
+
+    printf '%s\n' "${2:-}"
+}
+
+detect_current_timezone() {
+    local timezone=""
+    local localtime_target=""
+
+    if [[ -n "${TZ:-}" ]]; then
+        validate_timezone "$TZ"
+        printf '%s\n' "$TZ"
+        return 0
+    fi
+
+    if command -v timedatectl >/dev/null 2>&1; then
+        timezone="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
+        if [[ -n "$timezone" ]]; then
+            validate_timezone "$timezone"
+            printf '%s\n' "$timezone"
+            return 0
+        fi
+    fi
+
+    if [[ -L /etc/localtime ]]; then
+        localtime_target="$(readlink /etc/localtime)"
+        case "$localtime_target" in
+        */zoneinfo/*)
+            timezone="${localtime_target#*/zoneinfo/}"
+            validate_timezone "$timezone"
+            printf '%s\n' "$timezone"
+            return 0
+            ;;
+        esac
+    fi
+
+    die "Error: could not detect current timezone. Pass an IANA timezone name."
+}
+
+refresh_status_line() {
+    tmux refresh-client -S >/dev/null 2>&1 || true
+}
+
+set_status_timezone() {
+    local timezone_input="$1"
+    local label="${2:-}"
+    local timezone=""
+
+    timezone="$(resolve_timezone_input "$timezone_input")"
+    validate_timezone "$timezone"
+    if [[ -z "$label" ]]; then
+        label="$(label_for_timezone_input "$timezone_input")"
+    fi
+
+    tmux set-option -gq "$STATUS_TZ_OPTION" "$timezone"
+    if [[ -n "$label" ]]; then
+        tmux set-option -gq "$STATUS_LABEL_OPTION" "$label"
+    else
+        tmux set-option -guq "$STATUS_LABEL_OPTION" >/dev/null 2>&1 || true
+    fi
+    refresh_status_line
+
+    if [[ -n "$label" ]]; then
+        printf 'tmux status timezone: %s (%s)\n' "$timezone" "$label"
+    else
+        printf 'tmux status timezone: %s\n' "$timezone"
+    fi
+}
+
+unset_status_timezone() {
+    tmux set-option -guq "$STATUS_TZ_OPTION" >/dev/null 2>&1 || true
+    tmux set-option -guq "$STATUS_LABEL_OPTION" >/dev/null 2>&1 || true
+    refresh_status_line
+    printf 'tmux status timezone: UTC\n'
+}
+
+show_status_timezone() {
+    local timezone=""
+    local label=""
+
+    timezone="$(tmux show-option -gqv "$STATUS_TZ_OPTION" 2>/dev/null || true)"
+    label="$(tmux show-option -gqv "$STATUS_LABEL_OPTION" 2>/dev/null || true)"
+
+    if [[ -z "$timezone" ]]; then
+        printf 'tmux status timezone: UTC\n'
+    elif [[ -n "$label" ]]; then
+        printf 'tmux status timezone: %s (%s)\n' "$timezone" "$label"
+    else
+        printf 'tmux status timezone: %s\n' "$timezone"
+    fi
+}
+
+main() {
+    local command_name="${1:-show}"
+    local timezone=""
+    local label=""
+
+    require_tmux
+
+    case "$command_name" in
+    -h | --help | help)
+        usage
+        ;;
+    set)
+        shift || true
+        timezone="$(select_timezone_argument "$@")"
+        label="$(select_label_argument "$@")"
+        if [[ -z "$timezone" ]]; then
+            timezone="$(detect_current_timezone)"
+        fi
+        set_status_timezone "$timezone" "$label"
+        ;;
+    current)
+        timezone="$(detect_current_timezone)"
+        set_status_timezone "$timezone"
+        ;;
+    unset | reset)
+        unset_status_timezone
+        ;;
+    show)
+        show_status_timezone
+        ;;
+    *)
+        timezone="$(select_timezone_argument "$@")"
+        label="$(select_label_argument "$@")"
+        set_status_timezone "$timezone" "$label"
+        ;;
+    esac
+}
+
+main "$@"

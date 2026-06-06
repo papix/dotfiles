@@ -150,9 +150,11 @@ assert_contains '<key>Background Color</key>' "$ITERM_SOLARIZED_PROFILE"
 
 # 期待: bell/activity時に index+flags だけ色を切り替えるためのstyle optionを定義する
 assert_contains "set -g @tp_window_idx_style 'fg=colour250,bg=colour235'" "$TMUX_CONF"
+assert_contains "set -g @tp_window_idx_notify_style 'fg=colour136,bg=colour235,bold'" "$TMUX_CONF"
 assert_contains "set -g @tp_window_idx_bell_style 'fg=colour166,bg=colour235,bold'" "$TMUX_CONF"
 assert_contains "set -g @tp_window_idx_activity_style 'fg=colour64,bg=colour235,bold'" "$TMUX_CONF"
 assert_contains "set -g @tp_window_name_style 'fg=colour252,bg=colour236'" "$TMUX_CONF"
+assert_contains "set -g @tp_window_name_notify_style 'fg=colour136,bg=colour236,bold'" "$TMUX_CONF"
 
 # 期待: tmux既定の reverse を無効化して、bell/activity時のセパレータ色崩れを防ぐ
 assert_contains 'set -g window-status-bell-style default' "$TMUX_CONF"
@@ -186,13 +188,16 @@ assert_contains '"#[fg=colour234,bg=colour235]"' "$TMUX_POWERLINE_THEME"
 assert_contains '"#[fg=colour235,bg=colour236]"' "$TMUX_POWERLINE_THEME"
 assert_contains '"#[fg=colour236,bg=colour234]"' "$TMUX_POWERLINE_THEME"
 
-# 期待: bell/activity は index+flags のみ強調し、window名(#W)の背景は常にグレーに保つ
+# 期待: notify は index+flags と window名を強調し、bell/activity は index+flags のみ強調する
 assert_contains 'window_bell_flag' "$TMUX_POWERLINE_THEME"
+assert_contains '@tmux_alert_notified' "$TMUX_POWERLINE_THEME"
+assert_contains '#{E:@tp_window_idx_notify_style}' "$TMUX_POWERLINE_THEME"
 assert_contains '#{E:@tp_window_idx_bell_style}' "$TMUX_POWERLINE_THEME"
 assert_contains '#{E:@tp_window_idx_activity_style}' "$TMUX_POWERLINE_THEME"
 assert_contains '#{E:@tp_window_idx_style}' "$TMUX_POWERLINE_THEME"
 assert_contains '" #I#{?window_flags,#F, } "' "$TMUX_POWERLINE_THEME"
-assert_contains '"#[#{E:@tp_window_name_style}]"' "$TMUX_POWERLINE_THEME"
+assert_contains '#{E:@tp_window_name_notify_style}' "$TMUX_POWERLINE_THEME"
+assert_contains '#{E:@tp_window_name_style}' "$TMUX_POWERLINE_THEME"
 assert_contains '" #W "' "$TMUX_POWERLINE_THEME"
 
 # 期待: 条件式の分岐内に style を直書きしない（tmuxフォーマット崩れ防止）
@@ -204,19 +209,24 @@ assert_line_not_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'status-rig
 assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'date_compact 31 255' "$TMUX_POWERLINE_CONF"
 assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'cpu_usys 166 235' "$TMUX_POWERLINE_CONF"
 assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'mem_used 37 235' "$TMUX_POWERLINE_CONF"
+assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'git_repo 33 235 default_separator no_sep_bg_color no_sep_fg_color no_spacing_disable no_separator_disable' "$TMUX_POWERLINE_CONF"
 assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'git_branch_status 64 235 default_separator no_sep_bg_color no_sep_fg_color no_spacing_disable no_separator_disable' "$TMUX_POWERLINE_CONF"
+assert_line_not_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'tmux_window_name' "$TMUX_POWERLINE_CONF"
 
 # 期待: claude usage は下段右に表示する
 assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' 'claude_usage.sh' "$TMUX_POWERLINE_CONF"
+assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' 'TMUX_POWERLINE_DIR_USER_SEGMENTS' "$TMUX_POWERLINE_CONF"
+assert_line_not_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' '${HOME}/.tmux/plugins/tmux-powerline/segments/claude_usage.sh' "$TMUX_POWERLINE_CONF"
 assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' 'run_segment' "$TMUX_POWERLINE_CONF"
 
-# 期待: 下段左の順序は date > cpu > mem > branch（branchは下段左の一番右）
+# 期待: 下段左のGit表示はactive paneのrepository > branch（window名は連結表示しない）
 assert_line_ordered_contains \
     'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' \
     "$TMUX_POWERLINE_CONF" \
     'date_compact 31 255' \
     'cpu_usys 166 235' \
     'mem_used 37 235' \
+    'git_repo 33 235 default_separator no_sep_bg_color no_sep_fg_color no_spacing_disable no_separator_disable' \
     'git_branch_status 64 235 default_separator no_sep_bg_color no_sep_fg_color no_spacing_disable no_separator_disable'
 
 # 期待: CPUセグメントは usr/sys のプレフィックス付き
