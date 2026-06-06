@@ -78,6 +78,13 @@
 - **説明**: `work` が起動する `codex` に渡す追加引数
 - **設定場所**: `~/.zshrc.local`
 
+#### `DOTFILES_ENABLE_NPM_TOKEN_FROM_GH`
+- **型**: boolean (1/0)
+- **デフォルト**: 0
+- **説明**: `NPM_TOKEN` 未設定時に `gh auth token` を npm token として使う
+- **使用例**: `export DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1`
+- **設定場所**: `~/.zshenv.local`, `~/.zshrc.local`
+
 #### `GOPATH`
 - **型**: string
 - **デフォルト**: `$HOME/.ghq`
@@ -106,7 +113,7 @@
 #### `NPM_TOKEN`
 - **型**: string
 - **デフォルト**: 空
-- **説明**: npm 認証トークン。未設定時は `gh auth token` から `XDG_CACHE_HOME` 配下に安全な権限でキャッシュする
+- **説明**: npm 認証トークン。`DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1` の場合だけ、未設定時に `gh auth token` から `XDG_CACHE_HOME` 配下へ安全な権限でキャッシュする
 - **設定場所**: `~/.zshenv.local`, `~/.zshrc.local`, `config/bash_env.sh`, `config/claude_env.sh`
 
 ## ローカル設定

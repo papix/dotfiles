@@ -35,6 +35,7 @@ assert_not_contains() {
 assert_file_exists "$HOOK"
 assert_contains 'SKIP:-' "$HOOK"
 assert_contains 'gitleaks' "$HOOK"
+assert_contains 'gitleaks-local' "$HOOK"
 assert_contains '--log-opts' "$HOOK"
 assert_contains 'while read -r local_ref local_sha remote_ref remote_sha' "$HOOK"
 assert_not_contains '--no-verify' "$HOOK"

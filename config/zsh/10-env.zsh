@@ -72,6 +72,16 @@ function __dotfiles_npm_token_cache_path() {
     print -r -- "${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/npm-token"
 }
 
+function __dotfiles_npm_token_from_gh_enabled() {
+    case "${DOTFILES_ENABLE_NPM_TOKEN_FROM_GH:-}" in
+        1 | true | TRUE | yes | YES | on | ON)
+            return 0
+            ;;
+    esac
+
+    return 1
+}
+
 function __dotfiles_file_age_seconds() {
     local target_file="$1"
     local now_epoch mtime
@@ -85,12 +95,28 @@ function __dotfiles_file_age_seconds() {
 function __dotfiles_write_secret_cache() {
     local cache_file="$1"
     local secret_value="$2"
+    local temp_file=""
     local old_umask
 
     mkdir -p "${cache_file:h}"
     old_umask="$(umask)"
     umask 077
-    print -n -- "$secret_value" >"$cache_file"
+    temp_file="$(mktemp "${cache_file}.XXXXXX")" || {
+        umask "$old_umask"
+        return 1
+    }
+    if ! print -n -- "$secret_value" >"$temp_file"; then
+        rm -f "$temp_file"
+        umask "$old_umask"
+        return 1
+    fi
+    chmod 600 "$temp_file" 2>/dev/null || true
+    if ! mv -f "$temp_file" "$cache_file"; then
+        rm -f "$temp_file"
+        umask "$old_umask"
+        return 1
+    fi
+    chmod 600 "$cache_file" 2>/dev/null || true
     umask "$old_umask"
 }
 
@@ -109,7 +135,7 @@ function __dotfiles_refresh_npm_token_cache_from_gh() {
     local token=""
     local cache_age_seconds=""
 
-    [[ -n "$COMMAND_CACHE[gh]" ]] || return 1
+    [[ -n "${COMMAND_CACHE[gh]:-}" ]] || return 1
 
     token_cache="$(__dotfiles_npm_token_cache_path)"
     if [[ ! -f "$token_cache" ]]; then
@@ -130,10 +156,10 @@ function __dotfiles_refresh_npm_token_cache_from_gh() {
     return 0
 }
 
-# NPM_TOKEN はローカル環境変数を優先し、未設定時だけ gh auth token / cache を使う
-if [[ -z "$NPM_TOKEN" ]]; then
+# NPM_TOKEN はローカル環境変数を優先し、gh token 利用は明示 opt-in のみ有効化する
+if [[ -z "${NPM_TOKEN:-}" ]] && __dotfiles_npm_token_from_gh_enabled; then
     __dotfiles_refresh_npm_token_cache_from_gh ||
         __dotfiles_load_npm_token_from_cache ||
         true
-    [[ -n "$NPM_TOKEN" ]] || __dotfiles_load_npm_token_from_cache || true
+    [[ -n "${NPM_TOKEN:-}" ]] || __dotfiles_load_npm_token_from_cache || true
 fi

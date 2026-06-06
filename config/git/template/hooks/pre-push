@@ -5,13 +5,27 @@ set -euo pipefail
 # gitleaks で push 対象コミットをスキャンする
 
 ZERO_SHA="0000000000000000000000000000000000000000"
+local_gitleaks_config="${XDG_CONFIG_HOME:-${HOME}/.config}/gitleaks/gitleaks.local.toml"
 
 scan_gitleaks() {
     local log_opts="$1"
     local target="$2"
+    local -a cmd
 
     echo "[gitleaks] Scanning for secrets in ${target}..."
-    if ! gitleaks detect --log-opts="$log_opts" --verbose --redact; then
+    if command -v gitleaks-local >/dev/null 2>&1; then
+        cmd=(gitleaks-local)
+    elif [[ -x "${HOME}/.local/bin/gitleaks-local" ]]; then
+        cmd=("${HOME}/.local/bin/gitleaks-local")
+    elif [[ -f "$local_gitleaks_config" ]]; then
+        echo "[ERROR] gitleaks-local not found." >&2
+        echo "Run dotfiles setup or ensure ${HOME}/.local/bin is on PATH." >&2
+        return 1
+    else
+        cmd=(gitleaks)
+    fi
+
+    if ! "${cmd[@]}" detect --log-opts="$log_opts" --verbose --redact; then
         echo ""
         echo "[ERROR] gitleaks detected potential secrets in pushed commits."
         echo "Please review and remove any sensitive information."
@@ -30,7 +44,7 @@ if [[ "${SKIP:-}" == *"gitleaks"* ]]; then
 fi
 
 # gitleaks が利用可能か確認
-if ! command -v gitleaks >/dev/null 2>&1; then
+if ! command -v gitleaks >/dev/null 2>&1 && ! command -v gitleaks-local >/dev/null 2>&1 && [[ ! -x "${HOME}/.local/bin/gitleaks-local" ]]; then
     echo "[ERROR] gitleaks not found."
     echo "Install with: brew install gitleaks"
     echo ""

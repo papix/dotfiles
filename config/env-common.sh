@@ -73,6 +73,13 @@ dotfiles_npm_token_cache_path() {
     printf '%s\n' "${XDG_CACHE_HOME}/dotfiles/npm-token"
 }
 
+dotfiles_npm_token_from_gh_enabled() {
+    case "${DOTFILES_ENABLE_NPM_TOKEN_FROM_GH:-}" in
+    1 | true | TRUE | yes | YES | on | ON) return 0 ;;
+    *) return 1 ;;
+    esac
+}
+
 dotfiles_file_age_seconds() {
     target_file="$1"
     now_epoch="$(date +%s)"
@@ -85,11 +92,28 @@ dotfiles_file_age_seconds() {
 dotfiles_write_secret_cache() {
     cache_file="$1"
     secret_value="$2"
+    cache_dir="$(dirname "$cache_file")"
+    temp_file=""
     old_umask="$(umask)"
 
-    mkdir -p "$(dirname "$cache_file")"
+    mkdir -p "$cache_dir"
     umask 077
-    printf '%s' "$secret_value" >"$cache_file"
+    temp_file="$(mktemp "${cache_file}.XXXXXX")" || {
+        umask "$old_umask"
+        return 1
+    }
+    if ! printf '%s' "$secret_value" >"$temp_file"; then
+        rm -f "$temp_file"
+        umask "$old_umask"
+        return 1
+    fi
+    chmod 600 "$temp_file" 2>/dev/null || true
+    if ! mv -f "$temp_file" "$cache_file"; then
+        rm -f "$temp_file"
+        umask "$old_umask"
+        return 1
+    fi
+    chmod 600 "$cache_file" 2>/dev/null || true
     umask "$old_umask"
 }
 
@@ -126,8 +150,8 @@ dotfiles_refresh_npm_token_cache_from_gh() {
     dotfiles_write_secret_cache "$cache_file" "$token"
 }
 
-# NPM_TOKEN はローカル環境変数を優先し、未設定時だけ gh auth token / cache を使う
-if [ -z "${NPM_TOKEN:-}" ]; then
+# NPM_TOKEN はローカル環境変数を優先し、gh token 利用は明示 opt-in のみ有効化する
+if [ -z "${NPM_TOKEN:-}" ] && dotfiles_npm_token_from_gh_enabled; then
     dotfiles_refresh_npm_token_cache_from_gh ||
         dotfiles_load_npm_token_from_cache ||
         true

@@ -41,7 +41,7 @@ bash setup.sh
 export NPM_TOKEN="..."
 ```
 
-`NPM_TOKEN` が未設定の場合は `gh auth token` から安全な権限で `XDG_CACHE_HOME` 配下にキャッシュします。
+GitHub CLI のトークンを npm token として使う場合は、`DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1` を設定してください。`NPM_TOKEN` が未設定の場合だけ、`gh auth token` から安全な権限で `XDG_CACHE_HOME` 配下にキャッシュします。
 
 ### 3. シェルの再起動
 

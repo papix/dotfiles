@@ -7,11 +7,68 @@ set -euo pipefail
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
-if [[ ! -f "$ROOT_DIR/.pre-commit-config.yaml" && ! -f "$ROOT_DIR/prek.toml" ]]; then
-    exit 0
-fi
+local_gitleaks_config="${XDG_CONFIG_HOME:-${HOME}/.config}/gitleaks/gitleaks.local.toml"
 
 hook_args=(hook-impl --hook-dir "$HOOK_DIR" --hook-type=pre-commit --skip-on-missing-config -- "$@")
+
+local_scope_roots() {
+    local roots
+
+    roots="${GITLEAKS_LOCAL_SCOPE_ROOTS:-${HOME}/.ghq/github.com/papix:${HOME}/.worktrees/github.com/papix}"
+    printf '%s\n' "$roots" | tr ':' '\n'
+}
+
+local_rules_enabled() {
+    local scope_root
+
+    while IFS= read -r scope_root; do
+        [[ -n "$scope_root" ]] || continue
+        scope_root="${scope_root%/}"
+        case "$ROOT_DIR" in
+        "$scope_root" | "$scope_root"/*)
+            return 0
+            ;;
+        esac
+    done < <(local_scope_roots)
+
+    return 1
+}
+
+run_local_gitleaks() {
+    local -a cmd
+
+    if ! local_rules_enabled; then
+        return 0
+    fi
+
+    if [[ ! -f "$local_gitleaks_config" ]]; then
+        return 0
+    fi
+
+    if [[ "${SKIP:-}" == *"gitleaks"* ]]; then
+        echo "[gitleaks] Skipped by SKIP environment variable"
+        return 0
+    fi
+
+    if command -v gitleaks-local >/dev/null 2>&1; then
+        cmd=(gitleaks-local)
+    elif [[ -x "${HOME}/.local/bin/gitleaks-local" ]]; then
+        cmd=("${HOME}/.local/bin/gitleaks-local")
+    else
+        echo "[ERROR] gitleaks-local not found." >&2
+        echo "Run dotfiles setup or ensure ${HOME}/.local/bin is on PATH." >&2
+        return 1
+    fi
+
+    echo "[gitleaks] Scanning staged changes with local rules..."
+    if ! "${cmd[@]}" protect --staged --verbose --redact; then
+        echo ""
+        echo "[ERROR] gitleaks detected potential secrets in staged changes."
+        echo "Please review and remove any sensitive information."
+        return 1
+    fi
+    echo "[gitleaks] No secrets detected in staged changes."
+}
 
 run_prek() {
     local -a cmd=("$@")
@@ -20,6 +77,12 @@ run_prek() {
         exec "${cmd[@]}" "${hook_args[@]}"
     fi
 }
+
+run_local_gitleaks
+
+if [[ ! -f "$ROOT_DIR/.pre-commit-config.yaml" && ! -f "$ROOT_DIR/prek.toml" ]]; then
+    exit 0
+fi
 
 if [[ -n "${PREK:-}" ]]; then
     run_prek "$PREK"

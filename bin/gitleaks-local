@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GITLEAKS_LOCAL_TMP_DIR=""
+
+cleanup() {
+    if [[ -n "${GITLEAKS_LOCAL_TMP_DIR:-}" ]]; then
+        rm -rf "$GITLEAKS_LOCAL_TMP_DIR"
+    fi
+}
+
+trap cleanup EXIT
+
+local_config_path() {
+    local config_home
+    config_home="${XDG_CONFIG_HOME:-${HOME}/.config}"
+    printf '%s/gitleaks/gitleaks.local.toml\n' "$config_home"
+}
+
+repo_root_path() {
+    git rev-parse --show-toplevel 2>/dev/null || pwd
+}
+
+local_scope_roots() {
+    local roots
+
+    roots="${GITLEAKS_LOCAL_SCOPE_ROOTS:-${HOME}/.ghq/github.com/papix:${HOME}/.worktrees/github.com/papix}"
+    printf '%s\n' "$roots" | tr ':' '\n'
+}
+
+local_rules_enabled() {
+    local repo_root="$1"
+    local scope_root
+
+    while IFS= read -r scope_root; do
+        [[ -n "$scope_root" ]] || continue
+        scope_root="${scope_root%/}"
+        case "$repo_root" in
+        "$scope_root" | "$scope_root"/*)
+            return 0
+            ;;
+        esac
+    done < <(local_scope_roots)
+
+    return 1
+}
+
+toml_escape() {
+    local value="$1"
+
+    value="${value//\\/\\\\}"
+    value="${value//\"/\\\"}"
+    printf '%s' "$value"
+}
+
+repo_config_path() {
+    local repo_root="$1"
+
+    if [[ -f "${repo_root}/.gitleaks.toml" ]]; then
+        printf '%s/.gitleaks.toml\n' "$repo_root"
+    fi
+}
+
+validate_local_fragment() {
+    local local_config="$1"
+
+    if grep -Eq '^[[:space:]]*\[extend(\]|[.])' "$local_config"; then
+        echo "[ERROR] gitleaks local config must be a rules fragment without [extend]." >&2
+        echo "Move [extend] settings to a repository .gitleaks.toml or remove them from:" >&2
+        echo "  $local_config" >&2
+        return 1
+    fi
+}
+
+build_config() {
+    local local_config="$1"
+    local generated_config="$2"
+    local repo_root="$3"
+    local repo_config escaped_repo_config
+
+    repo_config="$(repo_config_path "$repo_root")"
+
+    {
+        printf '%s\n' 'title = "Generated gitleaks config with local rules"'
+        printf '\n'
+        printf '%s\n' '[extend]'
+        if [[ -n "$repo_config" ]]; then
+            escaped_repo_config="$(toml_escape "$repo_config")"
+            printf 'path = "%s"\n' "$escaped_repo_config"
+        else
+            printf '%s\n' 'useDefault = true'
+        fi
+        printf '\n'
+        cat "$local_config"
+    } >"$generated_config"
+}
+
+main() {
+    local local_config repo_root generated_config exit_code
+
+    if ! command -v gitleaks >/dev/null 2>&1; then
+        echo "[ERROR] gitleaks not found." >&2
+        echo "Install with: brew install gitleaks" >&2
+        exit 1
+    fi
+
+    repo_root="$(repo_root_path)"
+    if ! local_rules_enabled "$repo_root"; then
+        gitleaks "$@"
+        return
+    fi
+
+    local_config="$(local_config_path)"
+    if [[ ! -f "$local_config" ]]; then
+        gitleaks "$@"
+        return
+    fi
+
+    validate_local_fragment "$local_config"
+
+    GITLEAKS_LOCAL_TMP_DIR="$(mktemp -d)"
+    generated_config="${GITLEAKS_LOCAL_TMP_DIR}/gitleaks.toml"
+
+    build_config "$local_config" "$generated_config" "$repo_root"
+
+    set +e
+    gitleaks --config "$generated_config" "$@"
+    exit_code=$?
+    set -e
+
+    return "$exit_code"
+}
+
+main "$@"

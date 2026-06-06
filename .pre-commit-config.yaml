@@ -11,7 +11,7 @@ repos:
           - pre-commit
       - id: gitleaks
         name: gitleaks
-        entry: gitleaks protect --staged --verbose --redact
+        entry: bash bin/gitleaks-local protect --staged --verbose --redact
         language: system
         pass_filenames: false
         always_run: true
