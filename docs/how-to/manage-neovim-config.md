@@ -11,7 +11,7 @@
   - `config/nvim/lua/core/bootstrap.lua` (lazy.nvimの初期化)
   - `config/nvim/lua/core/options.lua` (Neovim固有オプション)
   - `config/nvim/lua/core/providers.lua` (provider無効化)
-  - `config/nvim/lua/core/clipboard.lua` (SSH + tmux時のOSC52)
+  - `config/nvim/lua/core/clipboard.lua` (tmux時のOSC52)
 
 設定ファイルの実体はこのリポジトリ配下にあり、`setup.sh` で `~/.config/nvim/init.lua` にリンクされます。
 

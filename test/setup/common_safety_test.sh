@@ -68,8 +68,9 @@ assert_contains 'if [[ -d "${DOTFILES_DIR}/config/zsh" ]]; then' "$COMMON_LIB"
 assert_contains 'ln -s "${DOTFILES_DIR}/config/zsh" "${config_home}/zsh"' "$COMMON_LIB"
 assert_contains 'log_info "zsh modules: ${DOTFILES_DIR}/config/zsh => ${config_home}/zsh (symlink)"' "$COMMON_LIB"
 
-# 期待: init.lua がある場合は init.vim フォールバックを作らない
-assert_contains 'if [[ ! -e "${config_home}/nvim/init.vim" && ! -e "${config_home}/nvim/init.lua" ]]; then' "$COMMON_LIB"
+# 期待: Neovimはinit.luaへ一本化し、到達不能なinit.vim fallbackを持たない
+assert_contains 'set_config_file_target "/config/nvim/init.lua" "${config_home}/nvim/init.lua"' "$COMMON_LIB"
+assert_not_contains 'ln -s "${HOME}/.vimrc" "${config_home}/nvim/init.vim"' "$COMMON_LIB"
 
 # 期待: local state/cache と ~/.local/bin をセットアップする
 assert_contains 'cache_home="$(setup_cache_home)"' "$COMMON_LIB"

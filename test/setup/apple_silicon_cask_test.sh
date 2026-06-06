@@ -42,19 +42,24 @@ run_for_local_scenario() {
     fi
 
     result="$(
-        MOCKED_OS_NAME="$mocked_os_name" \
-            MOCKED_MACHINE_ARCH="$mocked_machine_arch" \
-            MOCKED_ARM64_CAPABLE="$mocked_arm64_capable" \
-            MOCKED_PACKAGE_FILE="$mocked_package_file" \
-            LOCAL_LIB="$LOCAL_LIB" \
-            bash <<'BASH' 2>&1
+        LOCAL_LIB="$LOCAL_LIB" \
+            bash -s -- \
+            "$mocked_os_name" \
+            "$mocked_machine_arch" \
+            "$mocked_arm64_capable" \
+            "$mocked_package_file" <<'BASH' 2>&1
 set -euo pipefail
+
+mocked_os_name="$1"
+mocked_machine_arch="$2"
+mocked_arm64_capable="$3"
+mocked_package_file="${4:-}"
 
 source "$LOCAL_LIB"
 
 setup_list_package_files() {
-    if [[ -n "$MOCKED_PACKAGE_FILE" ]]; then
-        printf '%s\n' "$MOCKED_PACKAGE_FILE"
+    if [[ -n "$mocked_package_file" ]]; then
+        printf '%s\n' "$mocked_package_file"
     fi
 }
 
@@ -88,7 +93,7 @@ brew() {
 
 sysctl() {
     if [[ "${1:-}" = "-in" && "${2:-}" = "hw.optional.arm64" ]]; then
-        printf '%s\n' "$MOCKED_ARM64_CAPABLE"
+        printf '%s\n' "$mocked_arm64_capable"
         return 0
     fi
 
@@ -98,13 +103,13 @@ sysctl() {
 uname() {
     case "${1:-}" in
     -s)
-        printf '%s\n' "$MOCKED_OS_NAME"
+        printf '%s\n' "$mocked_os_name"
         ;;
     -m)
-        printf '%s\n' "$MOCKED_MACHINE_ARCH"
+        printf '%s\n' "$mocked_machine_arch"
         ;;
     *)
-        printf '%s\n' "$MOCKED_OS_NAME"
+        printf '%s\n' "$mocked_os_name"
         ;;
     esac
 }

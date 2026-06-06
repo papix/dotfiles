@@ -147,6 +147,27 @@ function install_clipboard_tools_linux() {
     fi
 }
 
+function install_podman_linux() {
+    if [[ "${SETUP_PROFILE:-full}" != "full" ]]; then
+        log_skip "Podman: Installation skipped for profile ${SETUP_PROFILE:-full}."
+        return 0
+    fi
+
+    if command -v podman >/dev/null 2>&1; then
+        log_info "Podman: Already installed."
+        return 0
+    fi
+
+    if command -v apt-get >/dev/null 2>&1; then
+        log_action "Podman: Installing via apt-get..."
+        run_with_sudo apt-get install -y podman
+        return 0
+    fi
+
+    log_warn "Podman: apt-get not found. Skipping installation."
+    return 0
+}
+
 # HackGen fontインストール関数
 function install_hackgen_font() {
     local font_dir="$1"
@@ -214,6 +235,7 @@ function install_hackgen_font() {
 function for_linux() {
     install_prerequisites_linux
     set_default_shell_zsh
+    install_podman_linux
 
     # Homebrew
     if ! type brew >/dev/null 2>&1; then
