@@ -170,8 +170,34 @@ function cleanup_legacy_existing_repo_hooks() {
 }
 
 function setup_git_config() {
-    local config_home
+    local config_home existing_excludes existing_hooks_path existing_template
+    local target_excludes target_hooks target_template
     config_home="$(setup_config_home)"
+
+    # Git global hooksPath の dispatcher 設定
+    target_hooks="${config_home}/git/hooks"
+    mkdir -p "$target_hooks"
+    set_config_file_target "/config/git/hooks/pre-commit" "${target_hooks}/pre-commit"
+    chmod +x "${target_hooks}/pre-commit"
+    set_config_file_target "/config/git/hooks/pre-push" "${target_hooks}/pre-push"
+    chmod +x "${target_hooks}/pre-push"
+
+    existing_hooks_path=$(git config --global --type=path --get core.hooksPath 2>/dev/null || true)
+    if [[ -z "$existing_hooks_path" ]]; then
+        git config --global core.hooksPath "$target_hooks"
+        log_info "git hooks: Global hooksPath configured"
+    elif [[ "$existing_hooks_path" != "$target_hooks" ]]; then
+        log_warn "core.hooksPath is already set to: $existing_hooks_path"
+        git config --global dotfiles.previousHooksPath "$existing_hooks_path"
+        log_info "git hooks: Saved previous hooksPath for dispatcher chain: $existing_hooks_path"
+        git config --global core.hooksPath "$target_hooks"
+        log_info "git hooks: Global hooksPath configured with dotfiles dispatcher: $target_hooks"
+    else
+        log_info "git hooks: Global hooksPath already configured"
+    fi
+
+    git config --global push.default nothing
+    log_info "git push: push.default configured as nothing"
 
     # Git template のフック設定
     mkdir -p "${config_home}/git/template/hooks"
@@ -245,12 +271,6 @@ function setup_neovim_config() {
     mkdir -p "${config_home}/nvim"
     set_config_file_target "/config/nvim/init.lua" "${config_home}/nvim/init.lua"
     set_config_file_target "/config/nvim/lua" "${config_home}/nvim/lua"
-
-    # 互換用: init.vim と init.lua の両方が未配置の場合のみ ~/.vimrc を参照
-    if [[ ! -e "${config_home}/nvim/init.vim" && ! -e "${config_home}/nvim/init.lua" ]]; then
-        ln -s "${HOME}/.vimrc" "${config_home}/nvim/init.vim"
-        log_info "Neovim: Created fallback symlink: ${config_home}/nvim/init.vim => ~/.vimrc"
-    fi
 }
 
 function setup_zsh_config() {
@@ -274,9 +294,21 @@ function setup_zsh_config() {
 }
 
 function setup_bin_links() {
-    local source_file link_target existing_target backup_path
+    local source_file link_target existing_target backup_path legacy_name
+    local legacy_bin_names=(tmux-alert-notify wt-new wt-open wt-list wt-remove wt-prune wt-doctor)
 
     mkdir -p "${HOME}/.local/bin"
+
+    for legacy_name in "${legacy_bin_names[@]}"; do
+        link_target="${HOME}/.local/bin/${legacy_name}"
+        if [[ -L "$link_target" ]]; then
+            existing_target="$(readlink "$link_target")"
+            if [[ "$existing_target" = "${DOTFILES_DIR}/bin/${legacy_name}" ]]; then
+                rm "$link_target"
+                log_info "symbolic link: removed legacy ${link_target}"
+            fi
+        fi
+    done
 
     for source_file in "${DOTFILES_DIR}"/bin/*; do
         [[ -f "$source_file" ]] || continue

@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# protected branch への accidental push を global hooksPath で防ぐ
+
+HOOK_NAME="pre-push"
+SELF_PATH="${BASH_SOURCE[0]}"
+PREVIOUS_HOOKS_CONFIG_KEY="dotfiles.previousHooksPath"
+ZERO_SHA="0000000000000000000000000000000000000000"
+
+canonical_path() {
+    local path="$1"
+
+    if command -v realpath >/dev/null 2>&1; then
+        realpath "$path" 2>/dev/null && return 0
+    fi
+
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$path" 2>/dev/null && return 0
+    fi
+
+    (
+        cd -P "$(dirname "$path")" >/dev/null 2>&1
+        printf '%s/%s\n' "$PWD" "$(basename "$path")"
+    )
+}
+
+repo_hook_path() {
+    local hook_name="$1"
+    local common_dir
+
+    common_dir="$(git rev-parse --git-common-dir 2>/dev/null || true)"
+    if [[ -n "$common_dir" ]]; then
+        common_dir="$(canonical_path "$common_dir")"
+        printf '%s/hooks/%s\n' "$common_dir" "$hook_name"
+        return 0
+    fi
+
+    if [[ -n "${GIT_DIR:-}" ]]; then
+        printf '%s/hooks/%s\n' "${GIT_DIR%/}" "$hook_name"
+    fi
+}
+
+previous_hook_path() {
+    local hook_name="$1"
+    local hooks_path
+
+    hooks_path="$(git config --global --type=path --get "$PREVIOUS_HOOKS_CONFIG_KEY" 2>/dev/null || true)"
+    [[ -n "$hooks_path" ]] || return 0
+    printf '%s/%s\n' "${hooks_path%/}" "$hook_name"
+}
+
+is_protected_ref() {
+    local remote_ref="$1"
+
+    case "$remote_ref" in
+    refs/heads/main | refs/heads/master | refs/heads/develop)
+        return 0
+        ;;
+    *)
+        return 1
+        ;;
+    esac
+}
+
+guard_protected_push() {
+    local input_file="$1"
+    local local_ref local_sha remote_ref remote_sha
+    local blocked=0
+
+    if [[ "${VIBE_ALLOW_PROTECTED_PUSH:-}" == "1" ]]; then
+        return 0
+    fi
+
+    while read -r local_ref local_sha remote_ref remote_sha; do
+        if [[ -z "${local_ref:-}" || -z "${local_sha:-}" || -z "${remote_ref:-}" || -z "${remote_sha:-}" ]]; then
+            continue
+        fi
+
+        # delete push は protected branch guard の対象外
+        if [[ "$local_sha" == "$ZERO_SHA" ]]; then
+            continue
+        fi
+
+        if is_protected_ref "$remote_ref"; then
+            echo "[ERROR] Protected branch push blocked: ${remote_ref}" >&2
+            echo "Set VIBE_ALLOW_PROTECTED_PUSH=1 to allow this push explicitly." >&2
+            blocked=1
+        fi
+    done <"$input_file"
+
+    [[ "$blocked" -eq 0 ]]
+}
+
+run_hook_path() {
+    local input_file="$1"
+    local hook_path="$2"
+    local hook_label="$3"
+    shift
+    shift
+    shift
+
+    local self_path target_path
+
+    [[ -n "$hook_path" ]] || return 0
+
+    if [[ "$hook_label" == "previous" && ! -e "$hook_path" ]]; then
+        echo "[WARNING] Previous hooksPath hook not found. Skipping: $hook_path" >&2
+        return 0
+    fi
+
+    if [[ ! -x "$hook_path" ]]; then
+        if [[ "$hook_label" == "previous" ]]; then
+            echo "[WARNING] Previous hooksPath hook is not executable. Skipping: $hook_path" >&2
+        fi
+        return 0
+    fi
+
+    self_path="$(canonical_path "$SELF_PATH")"
+    target_path="$(canonical_path "$hook_path")"
+    [[ "$target_path" != "$self_path" ]] || return 0
+
+    "$hook_path" "$@" <"$input_file"
+}
+
+input_file="$(mktemp)"
+trap 'rm -f "$input_file"' EXIT
+cat >"$input_file"
+
+guard_protected_push "$input_file"
+run_hook_path "$input_file" "$(repo_hook_path "$HOOK_NAME" || true)" "repo-local" "$@"
+run_hook_path "$input_file" "$(previous_hook_path "$HOOK_NAME" || true)" "previous" "$@"
