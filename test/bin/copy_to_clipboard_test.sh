@@ -4,41 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 COPY_SCRIPT="$ROOT_DIR/bin/copy-to-clipboard"
 
-assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "  expected: $expected" >&2
-        echo "  actual  : $actual" >&2
-        exit 1
-    fi
-}
-
-assert_file_eq() {
-    local expected_file="$1"
-    local actual_file="$2"
-    local message="$3"
-    if ! cmp -s "$expected_file" "$actual_file"; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "  expected bytes: $(od -An -tx1 -v "$expected_file" | tr -d '\n' | sed 's/^ *//')" >&2
-        echo "  actual bytes  : $(od -An -tx1 -v "$actual_file" | tr -d '\n' | sed 's/^ *//')" >&2
-        exit 1
-    fi
-}
-
-assert_file_contains() {
-    local needle="$1"
-    local actual_file="$2"
-    local message="$3"
-    if ! grep -Fq -- "$needle" "$actual_file"; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "  expected to contain: $needle" >&2
-        echo "  actual bytes: $(od -An -tx1 -v "$actual_file" | tr -d '\n' | sed 's/^ *//')" >&2
-        exit 1
-    fi
-}
+# shellcheck disable=SC1091
+source "$ROOT_DIR/test/lib/assert.sh"
 
 if [[ ! -x "$COPY_SCRIPT" ]]; then
     echo "ASSERTION FAILED: copy-to-clipboard script must exist and be executable" >&2

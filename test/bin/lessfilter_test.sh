@@ -4,37 +4,13 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 LESSFILTER="$ROOT_DIR/bin/lessfilter"
 
-assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "  expected: $expected" >&2
-        echo "  actual  : $actual" >&2
-        exit 1
-    fi
-}
+# shellcheck disable=SC1091
+source "$ROOT_DIR/test/lib/assert.sh"
 
-assert_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if [[ "$haystack" != *"$needle"* ]]; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "  expected to contain: $needle" >&2
-        echo "  actual            : $haystack" >&2
-        exit 1
-    fi
-}
+assert_executable "$LESSFILTER" "lessfilter script must exist and be executable"
 
-if [[ ! -x "$LESSFILTER" ]]; then
-    echo "ASSERTION FAILED: lessfilter script must exist and be executable" >&2
-    exit 1
-fi
-
-tmp_dir="$(mktemp -d)"
-trap 'rm -rf "$tmp_dir"' EXIT
+tmp_dir="$(test_make_temp_dir)"
+test_register_temp_cleanup
 
 sample="$tmp_dir/sample.txt"
 printf 'hello world\n' >"$sample"

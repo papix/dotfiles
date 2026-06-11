@@ -4,29 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$ROOT_DIR/bin/gitleaks-local"
 
-assert_contains() {
-    local needle="$1"
-    local file="$2"
-    local message="$3"
-
-    if ! grep -F -- "$needle" "$file" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "Expected to find: $needle" >&2
-        return 1
-    fi
-}
-
-assert_not_contains() {
-    local needle="$1"
-    local file="$2"
-    local message="$3"
-
-    if grep -F -- "$needle" "$file" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "Unexpected content: $needle" >&2
-        return 1
-    fi
-}
+# shellcheck disable=SC1091
+source "$ROOT_DIR/test/lib/assert.sh"
 
 setup_mock_gitleaks() {
     local mock_bin="$1"
@@ -74,8 +53,8 @@ run_with_mock() {
         "$SCRIPT" detect --verbose
 }
 
-tmp_dir="$(mktemp -d)"
-trap 'rm -rf "$tmp_dir"' EXIT
+tmp_dir="$(test_make_temp_dir)"
+test_register_temp_cleanup
 
 mock_bin="$tmp_dir/bin"
 setup_mock_gitleaks "$mock_bin"
@@ -89,7 +68,7 @@ captured_without_local="$tmp_dir/config-without-local.toml"
     run_with_mock "$tmp_dir/xdg-without-local" "$args_without_local" "$captured_without_local" "$mock_bin" "$repo_without_local"
 )
 
-assert_not_contains "--config" "$args_without_local" "gitleaks should run without generated config when local rules are absent"
+assert_file_not_contains "--config" "$args_without_local" "gitleaks should run without generated config when local rules are absent"
 if [[ -e "$captured_without_local" ]]; then
     echo "ASSERTION FAILED: generated config should not exist without local rules" >&2
     exit 1
@@ -114,10 +93,10 @@ captured_with_local="$tmp_dir/config-with-local.toml"
     run_with_mock "$xdg_with_local" "$args_with_local" "$captured_with_local" "$mock_bin" "$repo_with_local"
 )
 
-assert_contains "--config" "$args_with_local" "gitleaks should receive generated config when local rules exist"
-assert_contains "[extend]" "$captured_with_local" "generated config should include extend block"
-assert_contains "useDefault = true" "$captured_with_local" "generated config should extend default rules when repo config is absent"
-assert_contains 'id = "local-test-rule"' "$captured_with_local" "generated config should append local rule fragment"
+assert_file_contains "--config" "$args_with_local" "gitleaks should receive generated config when local rules exist"
+assert_file_contains "[extend]" "$captured_with_local" "generated config should include extend block"
+assert_file_contains "useDefault = true" "$captured_with_local" "generated config should extend default rules when repo config is absent"
+assert_file_contains 'id = "local-test-rule"' "$captured_with_local" "generated config should append local rule fragment"
 
 repo_outside_scope="$tmp_dir/repo-outside-scope"
 setup_git_repo "$repo_outside_scope"
@@ -128,7 +107,7 @@ captured_outside_scope="$tmp_dir/config-outside-scope.toml"
     run_with_mock "$xdg_with_local" "$args_outside_scope" "$captured_outside_scope" "$mock_bin" "$tmp_dir/other-scope"
 )
 
-assert_not_contains "--config" "$args_outside_scope" "gitleaks should not receive generated config outside local scope"
+assert_file_not_contains "--config" "$args_outside_scope" "gitleaks should not receive generated config outside local scope"
 if [[ -e "$captured_outside_scope" ]]; then
     echo "ASSERTION FAILED: generated config should not exist outside local scope" >&2
     exit 1
@@ -147,8 +126,8 @@ captured_with_repo_config="$tmp_dir/config-with-repo-config.toml"
     run_with_mock "$xdg_with_local" "$args_with_repo_config" "$captured_with_repo_config" "$mock_bin" "$repo_with_repo_config"
 )
 
-assert_contains "path = \"$repo_with_repo_config/.gitleaks.toml\"" "$captured_with_repo_config" "generated config should extend repository config when present"
-assert_not_contains "useDefault = true" "$captured_with_repo_config" "generated config should not extend defaults directly when repository config exists"
+assert_file_contains "path = \"$repo_with_repo_config/.gitleaks.toml\"" "$captured_with_repo_config" "generated config should extend repository config when present"
+assert_file_not_contains "useDefault = true" "$captured_with_repo_config" "generated config should not extend defaults directly when repository config exists"
 
 repo_with_invalid_local="$tmp_dir/repo-with-invalid-local"
 setup_git_repo "$repo_with_invalid_local"

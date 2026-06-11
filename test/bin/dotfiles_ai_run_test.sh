@@ -4,39 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 RUNNER="$ROOT_DIR/bin/dotfiles-ai-run"
 
-assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "  expected: $expected" >&2
-        echo "  actual  : $actual" >&2
-        exit 1
-    fi
-}
-
-assert_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if [[ "$haystack" != *"$needle"* ]]; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "  expected: $needle" >&2
-        echo "  actual  : $haystack" >&2
-        exit 1
-    fi
-}
-
-assert_file_not_exists() {
-    local path="$1"
-    local message="$2"
-    if [[ -e "$path" ]]; then
-        echo "ASSERTION FAILED: $message" >&2
-        echo "  unexpected: $path" >&2
-        exit 1
-    fi
-}
+# shellcheck disable=SC1091
+source "$ROOT_DIR/test/lib/assert.sh"
 
 assert_line_eq() {
     local expected="$1"
@@ -48,13 +17,10 @@ assert_line_eq() {
     assert_eq "$expected" "$actual" "$message"
 }
 
-if [[ ! -x "$RUNNER" ]]; then
-    echo "ASSERTION FAILED: dotfiles-ai-run script must exist and be executable" >&2
-    exit 1
-fi
+assert_executable "$RUNNER" "dotfiles-ai-run script must exist and be executable"
 
-tmp_dir="$(mktemp -d)"
-trap 'rm -rf "$tmp_dir"' EXIT
+tmp_dir="$(test_make_temp_dir)"
+test_register_temp_cleanup
 
 mock_bin="$tmp_dir/bin"
 args_file="$tmp_dir/args.txt"
