@@ -1,0 +1,368 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+function usage() {
+    cat <<'USAGE'
+Usage:
+  backup-local-files [--include-secrets] [--dry-run]
+  backup-local-files --list <archive>
+
+Create a local settings backup archive under XDG_STATE_HOME.
+Secret-like local files are excluded by default. Use --include-secrets only
+when you intentionally need a restorable backup of local secret candidates.
+USAGE
+}
+
+include_secrets=0
+dry_run=0
+list_archive=""
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
+
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/lib/wt/include-pattern.sh"
+
+while (($# > 0)); do
+    case "${1:-}" in
+    --include-secrets)
+        include_secrets=1
+        shift
+        ;;
+    --dry-run)
+        dry_run=1
+        shift
+        ;;
+    --list)
+        list_archive="${2:-}"
+        if [[ -z "$list_archive" ]]; then
+            echo "Error: --list requires an archive path" >&2
+            exit 1
+        fi
+        shift 2
+        ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    *)
+        echo "Error: unknown option: $1" >&2
+        usage >&2
+        exit 1
+        ;;
+    esac
+done
+
+if [[ -n "$list_archive" ]]; then
+    tar -tzf "$list_archive"
+    exit 0
+fi
+
+if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
+    echo "Error: backup-local-files must be run inside a Git repository" >&2
+    exit 1
+fi
+
+repo_root="$(git rev-parse --show-toplevel)"
+config_home="${XDG_CONFIG_HOME:-${HOME}/.config}"
+state_home="${XDG_STATE_HOME:-${HOME}/.local/state}"
+backup_dir="${state_home}/dotfiles/local-backups"
+timestamp="$(date +%Y%m%d-%H%M%S)"
+
+declare -a source_paths=()
+declare -a archive_paths=()
+declare -a manifest_lines=()
+declare -a ignored_repo_files=()
+
+function print_manifest_line() {
+    local source_path="$1"
+    local archive_path_value="$2"
+    local status_value="$3"
+    local reason_value="$4"
+
+    printf '%s\t%s\t%s\t%s\n' "$source_path" "$archive_path_value" "$status_value" "$reason_value"
+}
+
+function add_manifest() {
+    manifest_lines+=("$(print_manifest_line "$1" "$2" "$3" "$4")")
+}
+
+function archive_path_for_home_file() {
+    local source_path="$1"
+    local relative_path
+
+    case "$source_path" in
+    "$HOME"/*)
+        relative_path="${source_path#"$HOME"/}"
+        printf 'home/%s\n' "$relative_path"
+        ;;
+    *)
+        return 1
+        ;;
+    esac
+}
+
+function archive_path_for_config_file() {
+    local source_path="$1"
+    local relative_path
+
+    case "$source_path" in
+    "$config_home"/*)
+        relative_path="${source_path#"$config_home"/}"
+        printf 'xdg-config/%s\n' "$relative_path"
+        ;;
+    *)
+        return 1
+        ;;
+    esac
+}
+
+function archive_path_for_repo_file() {
+    local relative_path="$1"
+
+    printf 'repo/%s\n' "$relative_path"
+}
+
+function path_is_already_added() {
+    local source_path="$1"
+    local existing_path
+
+    for existing_path in "${source_paths[@]}"; do
+        [[ "$existing_path" != "$source_path" ]] || return 0
+    done
+
+    return 1
+}
+
+function add_existing_path() {
+    local source_path="$1"
+    local archive_path_value="$2"
+    local reason_value="$3"
+
+    if [[ ! -e "$source_path" && ! -L "$source_path" ]]; then
+        add_manifest "$source_path" "$archive_path_value" "missing" "$reason_value"
+        return 0
+    fi
+
+    if [[ -d "$source_path" && ! -L "$source_path" ]]; then
+        add_manifest "$source_path" "$archive_path_value" "excluded" "directory"
+        return 0
+    fi
+
+    if path_is_already_added "$source_path"; then
+        return 0
+    fi
+
+    source_paths+=("$source_path")
+    archive_paths+=("$archive_path_value")
+    add_manifest "$source_path" "$archive_path_value" "included" "$reason_value"
+}
+
+function add_excluded_existing_path() {
+    local source_path="$1"
+    local archive_path_value="$2"
+    local reason_value="$3"
+
+    if [[ -e "$source_path" || -L "$source_path" ]]; then
+        add_manifest "$source_path" "$archive_path_value" "excluded" "$reason_value"
+    else
+        add_manifest "$source_path" "$archive_path_value" "missing" "$reason_value"
+    fi
+}
+
+function load_ignored_repo_files() {
+    local file_path
+
+    ignored_repo_files=()
+    while IFS= read -r -d '' file_path; do
+        [[ -n "$file_path" ]] || continue
+        ignored_repo_files+=("$file_path")
+    done < <(git -C "$repo_root" ls-files --others --ignored --exclude-standard -z)
+}
+
+function repo_file_is_ignored_untracked() {
+    local relative_path="$1"
+    local ignored_path
+
+    for ignored_path in "${ignored_repo_files[@]}"; do
+        [[ "$ignored_path" != "$relative_path" ]] || return 0
+    done
+
+    return 1
+}
+
+function repo_file_matches_default_secret_pattern() {
+    local relative_path="$1"
+    local base_name="${relative_path##*/}"
+
+    [[ "$base_name" == ".env" ]] && return 0
+    [[ "$base_name" == .env.* ]] && return 0
+    [[ "$base_name" == *.local ]] && return 0
+    [[ "$relative_path" == ".worktreeinclude" ]] && return 0
+
+    return 1
+}
+
+function add_repo_relative_file() {
+    local relative_path="$1"
+    local reason_value="$2"
+    local source_path="${repo_root}/${relative_path}"
+    local archive_path_value
+
+    archive_path_value="$(archive_path_for_repo_file "$relative_path")"
+    if ! repo_file_is_ignored_untracked "$relative_path"; then
+        add_manifest "$source_path" "$archive_path_value" "excluded" "not-ignored-untracked"
+        return 0
+    fi
+
+    add_existing_path "$source_path" "$archive_path_value" "$reason_value"
+}
+
+function add_repo_default_secret_candidates() {
+    local relative_path
+
+    for relative_path in "${ignored_repo_files[@]}"; do
+        repo_file_matches_default_secret_pattern "$relative_path" || continue
+        add_repo_relative_file "$relative_path" "include-secrets"
+    done
+}
+
+function add_repo_allowlist_candidates() {
+    local allowlist_file="$1"
+    local pattern relative_path matched candidate_path candidate_relative
+
+    [[ -f "$allowlist_file" && ! -L "$allowlist_file" ]] || return 0
+
+    # shellcheck disable=SC2094
+    while IFS= read -r pattern || [[ -n "$pattern" ]]; do
+        pattern="$(dotfiles_trim_worktree_include_entry "$pattern")"
+        [[ -n "$pattern" ]] || continue
+
+        if ! dotfiles_worktree_include_pattern_is_safe "$pattern"; then
+            add_manifest "$allowlist_file" "manifest.tsv" "excluded" "unsafe-pattern"
+            continue
+        fi
+
+        matched=0
+        for relative_path in "${ignored_repo_files[@]}"; do
+            # shellcheck disable=SC2053
+            [[ "$relative_path" == $pattern ]] || continue
+            matched=1
+            add_repo_relative_file "$relative_path" "allowlist:${allowlist_file}"
+        done
+
+        if [[ "$matched" -eq 0 ]]; then
+            shopt -s nullglob
+            for candidate_path in "$repo_root"/$pattern; do
+                [[ -e "$candidate_path" || -L "$candidate_path" ]] || continue
+                candidate_relative="${candidate_path#"$repo_root"/}"
+                matched=1
+                add_manifest "$candidate_path" "$(archive_path_for_repo_file "$candidate_relative")" "excluded" "not-ignored-untracked"
+            done
+            shopt -u nullglob
+        fi
+
+        if [[ "$matched" -eq 0 ]]; then
+            add_manifest "$allowlist_file" "manifest.tsv" "excluded" "no-match"
+        fi
+    done <"$allowlist_file"
+}
+
+function copy_to_staging() {
+    local staging_dir="$1"
+    local index source_path archive_path_value target_path target_dir link_target
+
+    for index in "${!source_paths[@]}"; do
+        source_path="${source_paths[$index]}"
+        archive_path_value="${archive_paths[$index]}"
+        target_path="${staging_dir}/${archive_path_value}"
+        target_dir="$(dirname "$target_path")"
+        mkdir -p "$target_dir"
+
+        if [[ -L "$source_path" ]]; then
+            link_target="$(readlink "$source_path")"
+            ln -s "$link_target" "$target_path"
+        else
+            cp -p "$source_path" "$target_path"
+        fi
+    done
+}
+
+function next_archive_path() {
+    local base_path="${backup_dir}/local-files-${timestamp}"
+    local suffix=1
+    local candidate_path="${base_path}.tar.gz"
+
+    while [[ -e "$candidate_path" || -L "$candidate_path" ]]; do
+        suffix=$((suffix + 1))
+        candidate_path="${base_path}-${suffix}.tar.gz"
+    done
+
+    printf '%s\n' "$candidate_path"
+}
+
+repo_worktreeinclude="${repo_root}/.worktreeinclude"
+if [[ -f "$repo_worktreeinclude" && ! -L "$repo_worktreeinclude" ]]; then
+    add_existing_path "$repo_worktreeinclude" "repo/.worktreeinclude" "default-metadata"
+fi
+
+load_ignored_repo_files
+
+home_secret_files=(
+    "${HOME}/.zshenv.local"
+    "${HOME}/.zshrc.local"
+)
+config_secret_files=(
+    "${config_home}/wt/include"
+    "${config_home}/gitleaks/gitleaks.local.toml"
+)
+
+if ((include_secrets)); then
+    for home_secret_file in "${home_secret_files[@]}"; do
+        archive_dest="$(archive_path_for_home_file "$home_secret_file")"
+        add_existing_path "$home_secret_file" "$archive_dest" "include-secrets"
+    done
+
+    for config_secret_file in "${config_secret_files[@]}"; do
+        archive_dest="$(archive_path_for_config_file "$config_secret_file")"
+        add_existing_path "$config_secret_file" "$archive_dest" "include-secrets"
+    done
+
+    add_repo_default_secret_candidates
+    add_repo_allowlist_candidates "${repo_root}/.worktreeinclude"
+    add_repo_allowlist_candidates "${config_home}/wt/include"
+else
+    for home_secret_file in "${home_secret_files[@]}"; do
+        archive_dest="$(archive_path_for_home_file "$home_secret_file")"
+        add_excluded_existing_path "$home_secret_file" "$archive_dest" "secret-excluded"
+    done
+
+    for config_secret_file in "${config_secret_files[@]}"; do
+        archive_dest="$(archive_path_for_config_file "$config_secret_file")"
+        add_excluded_existing_path "$config_secret_file" "$archive_dest" "secret-excluded"
+    done
+fi
+
+if ((dry_run)); then
+    printf 'Archive: %s\n' "${backup_dir}/local-files-${timestamp}.tar.gz"
+    printf 'Include secrets: %s\n' "$include_secrets"
+    printf 'Manifest:\n'
+    printf '%s\n' "${manifest_lines[@]}"
+    exit 0
+fi
+
+umask 077
+mkdir -p "$backup_dir"
+chmod 700 "$backup_dir" 2>/dev/null || true
+archive_path="$(next_archive_path)"
+staging_dir="$(mktemp -d "${TMPDIR:-/tmp}/backup-local-files.XXXXXX")"
+trap 'rm -rf -- "${staging_dir:-}"' EXIT HUP INT TERM
+
+printf '%s\n' "${manifest_lines[@]}" >"${staging_dir}/manifest.tsv"
+copy_to_staging "$staging_dir"
+
+tar -C "$staging_dir" -czf "$archive_path" .
+chmod 600 "$archive_path" 2>/dev/null || true
+
+printf 'Created: %s\n' "$archive_path"
+if ! ((include_secrets)); then
+    printf 'Note: secret-like local files were excluded. Use --include-secrets when you intentionally need a restorable secret backup.\n'
+fi

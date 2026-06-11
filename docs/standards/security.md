@@ -10,14 +10,15 @@
 
 ### Secret manager（推奨）
 
-Secrets は OS 側の secret manager やユーザー管理の secret store に保存し、tracked file には書かないでください。必要に応じて `~/.zshenv.local` / `~/.zshrc.local` から環境変数として読み込んでください。
+Secrets は OS 側の secret manager やユーザー管理の secret store に保存し、tracked file には書かないでください。local file には secret 参照や最小限の glue だけを置きます。用途別の置き場所は [local / secret ファイルを管理する](../how-to/manage-local-secrets.md) を参照してください。
 
 ### ローカル環境変数
 ```bash
-# ~/.zshenv.local / ~/.zshrc.local に記載（gitignore対象）
-export API_KEY="your-secret-key"
-export DATABASE_PASSWORD="your-password"
+# ~/.zshrc.local に記載（gitignore対象）
+export API_KEY="$(op read 'op://Private/example/api-key')"
 ```
+
+`~/.zshenv.local` は全 zsh 起動で読まれるため、`op read` など遅い・対話的な secret manager 呼び出しは書かないでください。必要な場合は `~/.zshrc.local`、明示 wrapper、または権限 `600` の cache を使います。
 
 ### ファイル権限
 ```bash
@@ -25,7 +26,11 @@ export DATABASE_PASSWORD="your-password"
 chmod 600 ~/.ssh/id_rsa
 chmod 600 ~/.zshenv.local
 chmod 600 ~/.zshrc.local
+chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/wt/include"
+chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/gitleaks/gitleaks.local.toml"
 ```
+
+`setup.sh --doctor` は local secret 候補の権限を警告として確認します。
 
 ## シェルスクリプト
 
