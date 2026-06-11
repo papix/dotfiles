@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-COMMON_LIB="$ROOT_DIR/setup/lib/common.sh"
+CONFIG_LINKS_LIB="$ROOT_DIR/setup/lib/config-links.sh"
 
 assert_contains() {
     local needle="$1"
@@ -14,7 +14,7 @@ assert_contains() {
 }
 
 # 期待: Neovimはinit.luaを配置する
-assert_contains 'set_config_file_target "/config/nvim/init.lua" "${config_home}/nvim/init.lua"' "$COMMON_LIB"
-assert_contains 'set_config_file_target "/config/nvim/lua" "${config_home}/nvim/lua"' "$COMMON_LIB"
+assert_contains 'set_config_file_target "/config/nvim/init.lua" "${config_home}/nvim/init.lua"' "$CONFIG_LINKS_LIB"
+assert_contains 'set_config_file_target "/config/nvim/lua" "${config_home}/nvim/lua"' "$CONFIG_LINKS_LIB"
 
 echo "neovim_init_lua_link_test: ok"

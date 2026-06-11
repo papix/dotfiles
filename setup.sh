@@ -14,6 +14,16 @@ source "$SETUP_LIB_DIR/packages.sh"
 # shellcheck disable=SC1091
 source "$SETUP_LIB_DIR/doctor.sh"
 # shellcheck disable=SC1091
+source "$SETUP_LIB_DIR/paths.sh"
+# shellcheck disable=SC1091
+source "$SETUP_LIB_DIR/linking.sh"
+# shellcheck disable=SC1091
+source "$SETUP_LIB_DIR/git-config.sh"
+# shellcheck disable=SC1091
+source "$SETUP_LIB_DIR/config-links.sh"
+# shellcheck disable=SC1091
+source "$SETUP_LIB_DIR/bin-links.sh"
+# shellcheck disable=SC1091
 source "$SETUP_LIB_DIR/common.sh"
 # shellcheck disable=SC1091
 source "$SETUP_LIB_DIR/platform.sh"

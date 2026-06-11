@@ -5,77 +5,15 @@ set -euo pipefail
 
 HOOK_NAME="pre-commit"
 SELF_PATH="${BASH_SOURCE[0]}"
-PREVIOUS_HOOKS_CONFIG_KEY="dotfiles.previousHooksPath"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+DISPATCHER_PATH="${SCRIPT_DIR}/lib/dispatcher.sh"
+if [[ ! -r "$DISPATCHER_PATH" ]]; then
+    CANONICAL_SELF_PATH="$(realpath "$SELF_PATH" 2>/dev/null || printf '%s' "$SELF_PATH")"
+    DISPATCHER_PATH="$(cd "$(dirname "$CANONICAL_SELF_PATH")" && pwd -P)/lib/dispatcher.sh"
+fi
 
-canonical_path() {
-    local path="$1"
+# shellcheck disable=SC1090
+source "$DISPATCHER_PATH"
 
-    if command -v realpath >/dev/null 2>&1; then
-        realpath "$path" 2>/dev/null && return 0
-    fi
-
-    if command -v python3 >/dev/null 2>&1; then
-        python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$path" 2>/dev/null && return 0
-    fi
-
-    (
-        cd -P "$(dirname "$path")" >/dev/null 2>&1
-        printf '%s/%s\n' "$PWD" "$(basename "$path")"
-    )
-}
-
-repo_hook_path() {
-    local hook_name="$1"
-    local common_dir
-
-    common_dir="$(git rev-parse --git-common-dir 2>/dev/null || true)"
-    if [[ -n "$common_dir" ]]; then
-        common_dir="$(canonical_path "$common_dir")"
-        printf '%s/hooks/%s\n' "$common_dir" "$hook_name"
-        return 0
-    fi
-
-    if [[ -n "${GIT_DIR:-}" ]]; then
-        printf '%s/hooks/%s\n' "${GIT_DIR%/}" "$hook_name"
-    fi
-}
-
-previous_hook_path() {
-    local hook_name="$1"
-    local hooks_path
-
-    hooks_path="$(git config --global --type=path --get "$PREVIOUS_HOOKS_CONFIG_KEY" 2>/dev/null || true)"
-    [[ -n "$hooks_path" ]] || return 0
-    printf '%s/%s\n' "${hooks_path%/}" "$hook_name"
-}
-
-run_hook_path() {
-    local hook_path="$1"
-    local hook_label="$2"
-    shift 2
-
-    local self_path target_path
-
-    [[ -n "$hook_path" ]] || return 0
-
-    if [[ "$hook_label" == "previous" && ! -e "$hook_path" ]]; then
-        echo "[WARNING] Previous hooksPath hook not found. Skipping: $hook_path" >&2
-        return 0
-    fi
-
-    if [[ ! -x "$hook_path" ]]; then
-        if [[ "$hook_label" == "previous" ]]; then
-            echo "[WARNING] Previous hooksPath hook is not executable. Skipping: $hook_path" >&2
-        fi
-        return 0
-    fi
-
-    self_path="$(canonical_path "$SELF_PATH")"
-    target_path="$(canonical_path "$hook_path")"
-    [[ "$target_path" != "$self_path" ]] || return 0
-
-    "$hook_path" "$@"
-}
-
-run_hook_path "$(repo_hook_path "$HOOK_NAME" || true)" "repo-local" "$@"
-run_hook_path "$(previous_hook_path "$HOOK_NAME" || true)" "previous" "$@"
+dotfiles_hook_run_path "$SELF_PATH" "$(dotfiles_hook_repo_hook_path "$HOOK_NAME" || true)" "repo-local" "$@"
+dotfiles_hook_run_path "$SELF_PATH" "$(dotfiles_hook_previous_hook_path "$HOOK_NAME" || true)" "previous" "$@"

@@ -21,5 +21,6 @@ assert_text_contains 'Required commands' "$doctor_output"
 assert_text_contains 'Package files:' "$doctor_output"
 assert_text_contains 'Package entries:' "$doctor_output"
 assert_text_contains 'shfmt:' "$doctor_output"
+assert_text_contains 'Local secret files:' "$doctor_output"
 
 echo "doctor_mode_test: ok"

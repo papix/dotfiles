@@ -4,6 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 SETUP_SH="$ROOT_DIR/setup.sh"
 COMMON_LIB="$ROOT_DIR/setup/lib/common.sh"
+PATHS_LIB="$ROOT_DIR/setup/lib/paths.sh"
+LINKING_LIB="$ROOT_DIR/setup/lib/linking.sh"
+CONFIG_LINKS_LIB="$ROOT_DIR/setup/lib/config-links.sh"
+BIN_LINKS_LIB="$ROOT_DIR/setup/lib/bin-links.sh"
 PLATFORM_LIB="$ROOT_DIR/setup/lib/platform.sh"
 
 assert_contains() {
@@ -53,35 +57,35 @@ EOF
 assert_text_contains "Source file not found: ${ROOT_DIR}/config/does-not-exist" "$source_path_output"
 assert_text_contains "EXIT_CODE=1" "$source_path_output"
 
-# 期待: common.sh はローカル変数を使い、DOTFILES_DIR を参照する
-assert_contains 'function setup_config_home() {' "$COMMON_LIB"
-assert_contains 'function setup_cache_home() {' "$COMMON_LIB"
-assert_contains 'function setup_state_home() {' "$COMMON_LIB"
-assert_contains 'local SOURCE DEST DEST_DIR READLINK' "$COMMON_LIB"
-assert_contains 'SOURCE="${DOTFILES_DIR}$1"' "$COMMON_LIB"
-assert_contains 'config_home="$(setup_config_home)"' "$COMMON_LIB"
-assert_contains 'function setup_cmux_config() {' "$COMMON_LIB"
-assert_contains 'set_config_file_target "/config/cmux/cmux.json" "${config_home}/cmux/cmux.json"' "$COMMON_LIB"
-assert_contains 'for segment in "${DOTFILES_DIR}"/config/tmux-powerline/segments/*.sh; do' "$COMMON_LIB"
-assert_contains 'if [[ -d "${DOTFILES_DIR}/config/vim/vim/colors" ]]; then' "$COMMON_LIB"
-assert_contains 'if [[ -d "${DOTFILES_DIR}/config/zsh" ]]; then' "$COMMON_LIB"
-assert_contains 'ln -s "${DOTFILES_DIR}/config/zsh" "${config_home}/zsh"' "$COMMON_LIB"
-assert_contains 'log_info "zsh modules: ${DOTFILES_DIR}/config/zsh => ${config_home}/zsh (symlink)"' "$COMMON_LIB"
+# 期待: 分割後もローカル変数を使い、DOTFILES_DIR を参照する
+assert_contains 'function setup_config_home() {' "$PATHS_LIB"
+assert_contains 'function setup_cache_home() {' "$PATHS_LIB"
+assert_contains 'function setup_state_home() {' "$PATHS_LIB"
+assert_contains 'local SOURCE DEST DEST_DIR READLINK' "$LINKING_LIB"
+assert_contains 'SOURCE="${DOTFILES_DIR}$1"' "$LINKING_LIB"
+assert_contains 'config_home="$(setup_config_home)"' "$CONFIG_LINKS_LIB"
+assert_contains 'set_config_file_target "/config/ghostty/config" "${config_home}/ghostty/config"' "$CONFIG_LINKS_LIB"
+assert_contains 'for segment in "${DOTFILES_DIR}"/config/tmux-powerline/segments/*.sh; do' "$CONFIG_LINKS_LIB"
+assert_contains 'if [[ -d "${DOTFILES_DIR}/config/vim/vim/colors" ]]; then' "$CONFIG_LINKS_LIB"
+assert_contains 'if [[ -d "${DOTFILES_DIR}/config/zsh" ]]; then' "$CONFIG_LINKS_LIB"
+assert_contains 'ln -s "${DOTFILES_DIR}/config/zsh" "${config_home}/zsh"' "$CONFIG_LINKS_LIB"
+assert_contains 'log_info "zsh modules: ${DOTFILES_DIR}/config/zsh => ${config_home}/zsh (symlink)"' "$CONFIG_LINKS_LIB"
 
 # 期待: Neovimはinit.luaへ一本化し、到達不能なinit.vim fallbackを持たない
-assert_contains 'set_config_file_target "/config/nvim/init.lua" "${config_home}/nvim/init.lua"' "$COMMON_LIB"
-assert_not_contains 'ln -s "${HOME}/.vimrc" "${config_home}/nvim/init.vim"' "$COMMON_LIB"
+assert_contains 'set_config_file_target "/config/nvim/init.lua" "${config_home}/nvim/init.lua"' "$CONFIG_LINKS_LIB"
+assert_not_contains 'ln -s "${HOME}/.vimrc" "${config_home}/nvim/init.vim"' "$CONFIG_LINKS_LIB"
 
 # 期待: local state/cache と ~/.local/bin をセットアップする
 assert_contains 'cache_home="$(setup_cache_home)"' "$COMMON_LIB"
 assert_contains 'state_home="$(setup_state_home)"' "$COMMON_LIB"
 assert_contains 'mkdir -p "${state_home}/zsh"' "$COMMON_LIB"
 assert_contains 'mkdir -p "${cache_home}/dotfiles"' "$COMMON_LIB"
-assert_contains 'function setup_bin_links() {' "$COMMON_LIB"
-assert_contains 'mkdir -p "${HOME}/.local/bin"' "$COMMON_LIB"
-assert_contains 'backup_path="${link_target}.backup.$(date +%Y%m%d%H%M%S)"' "$COMMON_LIB"
-assert_contains 'mv "$link_target" "$backup_path"' "$COMMON_LIB"
-assert_contains 'ln -s "$source_file" "$link_target"' "$COMMON_LIB"
+assert_contains 'set_config_file_target "/config/env-paths.sh" "${config_home}/env-paths.sh"' "$CONFIG_LINKS_LIB"
+assert_contains 'function setup_bin_links() {' "$BIN_LINKS_LIB"
+assert_contains 'mkdir -p "${HOME}/.local/bin"' "$BIN_LINKS_LIB"
+assert_contains 'backup_path="${link_target}.backup.$(date +%Y%m%d%H%M%S)"' "$BIN_LINKS_LIB"
+assert_contains 'mv "$link_target" "$backup_path"' "$BIN_LINKS_LIB"
+assert_contains 'ln -s "$source_file" "$link_target"' "$BIN_LINKS_LIB"
 
 # 期待: custom XDG cache/state がある場合は setup でもそれを使う
 tmp_home="$(mktemp -d)"
@@ -97,7 +101,6 @@ source "$SETUP_SH"
 set_config_file() { :; }
 set_config_file_target() { :; }
 setup_tmux_config() { :; }
-setup_cmux_config() { :; }
 setup_git_config() { :; }
 setup_vim_config() { :; }
 setup_neovim_config() { :; }

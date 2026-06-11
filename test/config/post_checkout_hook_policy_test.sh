@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 HOOK="$ROOT_DIR/config/git/template/hooks/post-checkout"
-COMMON_LIB="$ROOT_DIR/setup/lib/common.sh"
+GIT_CONFIG_LIB="$ROOT_DIR/setup/lib/git-config.sh"
 GITIGNORE_GLOBAL="$ROOT_DIR/config/git/gitignore_global"
 SETUP_SH="$ROOT_DIR/setup.sh"
 
@@ -34,13 +34,13 @@ assert_not_contains() {
 }
 
 assert_file_missing "$HOOK"
-assert_contains 'function cleanup_legacy_post_checkout_hook() {' "$COMMON_LIB"
-assert_contains 'function cleanup_legacy_git_template_hooks() {' "$COMMON_LIB"
-assert_contains 'function cleanup_legacy_existing_repo_hooks() {' "$COMMON_LIB"
-assert_contains 'cleanup_legacy_git_template_hooks' "$COMMON_LIB"
-assert_contains 'cleanup_legacy_existing_repo_hooks' "$COMMON_LIB"
-assert_not_contains 'set_config_file_target "/config/git/template/hooks/post-checkout" "${config_home}/git/template/hooks/post-checkout"' "$COMMON_LIB"
-assert_not_contains 'chmod +x "${config_home}/git/template/hooks/post-checkout"' "$COMMON_LIB"
+assert_contains 'function cleanup_legacy_post_checkout_hook() {' "$GIT_CONFIG_LIB"
+assert_contains 'function cleanup_legacy_git_template_hooks() {' "$GIT_CONFIG_LIB"
+assert_contains 'function cleanup_legacy_existing_repo_hooks() {' "$GIT_CONFIG_LIB"
+assert_contains 'cleanup_legacy_git_template_hooks' "$GIT_CONFIG_LIB"
+assert_contains 'cleanup_legacy_existing_repo_hooks' "$GIT_CONFIG_LIB"
+assert_not_contains 'set_config_file_target "/config/git/template/hooks/post-checkout" "${config_home}/git/template/hooks/post-checkout"' "$GIT_CONFIG_LIB"
+assert_not_contains 'chmod +x "${config_home}/git/template/hooks/post-checkout"' "$GIT_CONFIG_LIB"
 assert_not_contains '.worktree-sync' "$GITIGNORE_GLOBAL"
 
 tmp_dir="$(mktemp -d)"

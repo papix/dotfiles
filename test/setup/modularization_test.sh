@@ -24,6 +24,13 @@ assert_contains() {
 
 assert_file_exists "$SETUP_LIB_DIR/options.sh"
 assert_file_exists "$SETUP_LIB_DIR/runner.sh"
+assert_file_exists "$SETUP_LIB_DIR/packages.sh"
+assert_file_exists "$SETUP_LIB_DIR/doctor.sh"
+assert_file_exists "$SETUP_LIB_DIR/paths.sh"
+assert_file_exists "$SETUP_LIB_DIR/linking.sh"
+assert_file_exists "$SETUP_LIB_DIR/git-config.sh"
+assert_file_exists "$SETUP_LIB_DIR/config-links.sh"
+assert_file_exists "$SETUP_LIB_DIR/bin-links.sh"
 assert_file_exists "$SETUP_LIB_DIR/common.sh"
 assert_file_exists "$SETUP_LIB_DIR/platform.sh"
 assert_file_exists "$SETUP_LIB_DIR/local.sh"
@@ -32,6 +39,20 @@ assert_file_exists "$SETUP_LIB_DIR/local.sh"
 assert_contains 'source "$SETUP_LIB_DIR/options.sh"' "$SETUP_SH"
 # shellcheck disable=SC2016
 assert_contains 'source "$SETUP_LIB_DIR/runner.sh"' "$SETUP_SH"
+# shellcheck disable=SC2016
+assert_contains 'source "$SETUP_LIB_DIR/packages.sh"' "$SETUP_SH"
+# shellcheck disable=SC2016
+assert_contains 'source "$SETUP_LIB_DIR/doctor.sh"' "$SETUP_SH"
+# shellcheck disable=SC2016
+assert_contains 'source "$SETUP_LIB_DIR/paths.sh"' "$SETUP_SH"
+# shellcheck disable=SC2016
+assert_contains 'source "$SETUP_LIB_DIR/linking.sh"' "$SETUP_SH"
+# shellcheck disable=SC2016
+assert_contains 'source "$SETUP_LIB_DIR/git-config.sh"' "$SETUP_SH"
+# shellcheck disable=SC2016
+assert_contains 'source "$SETUP_LIB_DIR/config-links.sh"' "$SETUP_SH"
+# shellcheck disable=SC2016
+assert_contains 'source "$SETUP_LIB_DIR/bin-links.sh"' "$SETUP_SH"
 # shellcheck disable=SC2016
 assert_contains 'source "$SETUP_LIB_DIR/common.sh"' "$SETUP_SH"
 # shellcheck disable=SC2016

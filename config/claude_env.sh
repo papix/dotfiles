@@ -28,8 +28,11 @@ fi
 
 # env-common.sh が未配置でも Claude 実行自体は継続させる
 if [ -r "$dotfiles_env_common" ]; then
+    # shellcheck disable=SC2034
+    DOTFILES_ENV_COMMON_DIR="$(dirname "$dotfiles_env_common")"
     # shellcheck disable=SC1090
     . "$dotfiles_env_common"
+    unset DOTFILES_ENV_COMMON_DIR
 fi
 
 unset dotfiles_env_common

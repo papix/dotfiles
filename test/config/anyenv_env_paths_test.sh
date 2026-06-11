@@ -21,8 +21,9 @@ RBENV_ROOT_DIR="$TMP_HOME/.anyenv/envs/rbenv"
 LINK_PLENV_ROOT_DIR="$TMP_LINK_HOME/.anyenv/envs/plenv"
 LINK_RBENV_ROOT_DIR="$TMP_LINK_HOME/.anyenv/envs/rbenv"
 
-# bash_env.sh と claude_env.sh が source する env-common.sh をテスト用 config に配置
+# bash_env.sh / claude_env.sh / husky init が source する共有envをテスト用 config に配置
 mkdir -p "$TMP_HOME/.config"
+cp "$ROOT_DIR/config/env-paths.sh" "$TMP_HOME/.config/env-paths.sh"
 cp "$ROOT_DIR/config/env-common.sh" "$TMP_HOME/.config/env-common.sh"
 
 mkdir -p "$TMP_LINK_HOME/.config"

@@ -15,4 +15,10 @@ assert_contains_line() {
 # 期待: 補完ダンプの生成物をリポジトリ配下で追跡しない
 assert_contains_line "config/.zcompdump*"
 
+# 期待: local / secret ファイルをリポジトリ配下で追跡しない
+assert_contains_line ".worktreeinclude"
+assert_contains_line ".env.local"
+assert_contains_line ".env.*.local"
+assert_contains_line "*.local"
+
 echo "repo_gitignore_policy_test: ok"

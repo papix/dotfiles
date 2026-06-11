@@ -2,9 +2,10 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-COMMON_LIB="$ROOT_DIR/setup/lib/common.sh"
+GIT_CONFIG_LIB="$ROOT_DIR/setup/lib/git-config.sh"
 GLOBAL_PRE_COMMIT="$ROOT_DIR/config/git/hooks/pre-commit"
 GLOBAL_PRE_PUSH="$ROOT_DIR/config/git/hooks/pre-push"
+GLOBAL_DISPATCHER="$ROOT_DIR/config/git/hooks/lib/dispatcher.sh"
 
 assert_file_exists() {
     local path="$1"
@@ -53,26 +54,31 @@ assert_text_contains() {
 # 期待: global hooksPath 用 dispatcher を dotfiles 管理する
 assert_file_exists "$GLOBAL_PRE_COMMIT"
 assert_file_exists "$GLOBAL_PRE_PUSH"
+assert_file_exists "$GLOBAL_DISPATCHER"
 assert_executable "$GLOBAL_PRE_COMMIT"
 assert_executable "$GLOBAL_PRE_PUSH"
-assert_contains 'set_config_file_target "/config/git/hooks/pre-commit" "${target_hooks}/pre-commit"' "$COMMON_LIB"
-assert_contains 'set_config_file_target "/config/git/hooks/pre-push" "${target_hooks}/pre-push"' "$COMMON_LIB"
-assert_contains 'git config --global --type=path --get core.hooksPath' "$COMMON_LIB"
-assert_contains 'git config --global core.hooksPath "$target_hooks"' "$COMMON_LIB"
-assert_contains 'git config --global push.default nothing' "$COMMON_LIB"
-assert_contains 'git config --global dotfiles.previousHooksPath "$existing_hooks_path"' "$COMMON_LIB"
+assert_contains 'set_config_file_target "/config/git/hooks/pre-commit" "${target_hooks}/pre-commit"' "$GIT_CONFIG_LIB"
+assert_contains 'set_config_file_target "/config/git/hooks/pre-push" "${target_hooks}/pre-push"' "$GIT_CONFIG_LIB"
+assert_contains 'set_config_file_target "/config/git/hooks/lib/dispatcher.sh" "${target_hooks}/lib/dispatcher.sh"' "$GIT_CONFIG_LIB"
+assert_contains 'git config --global --type=path --get core.hooksPath' "$GIT_CONFIG_LIB"
+assert_contains 'git config --global core.hooksPath "$target_hooks"' "$GIT_CONFIG_LIB"
+assert_contains 'git config --global push.default nothing' "$GIT_CONFIG_LIB"
+assert_contains 'git config --global dotfiles.previousHooksPath "$existing_hooks_path"' "$GIT_CONFIG_LIB"
+assert_contains 'git hooks: Scanning existing repos for legacy post-checkout hooks' "$GIT_CONFIG_LIB"
 
 # 期待: repo-local hook を chain し、--no-verify に依存しない
-assert_contains 'repo_hook_path()' "$GLOBAL_PRE_COMMIT"
-assert_contains 'repo_hook_path()' "$GLOBAL_PRE_PUSH"
-assert_contains 'git rev-parse --git-common-dir' "$GLOBAL_PRE_PUSH"
-assert_contains 'previous_hook_path()' "$GLOBAL_PRE_COMMIT"
-assert_contains 'previous_hook_path()' "$GLOBAL_PRE_PUSH"
-assert_contains 'git config --global --type=path --get "$PREVIOUS_HOOKS_CONFIG_KEY"' "$GLOBAL_PRE_COMMIT"
-assert_contains 'git config --global --type=path --get "$PREVIOUS_HOOKS_CONFIG_KEY"' "$GLOBAL_PRE_PUSH"
-assert_contains 'canonical_path' "$GLOBAL_PRE_PUSH"
+assert_contains 'DISPATCHER_PATH="${SCRIPT_DIR}/lib/dispatcher.sh"' "$GLOBAL_PRE_COMMIT"
+assert_contains 'DISPATCHER_PATH="${SCRIPT_DIR}/lib/dispatcher.sh"' "$GLOBAL_PRE_PUSH"
+assert_contains 'source "$DISPATCHER_PATH"' "$GLOBAL_PRE_COMMIT"
+assert_contains 'source "$DISPATCHER_PATH"' "$GLOBAL_PRE_PUSH"
+assert_contains 'dotfiles_hook_repo_hook_path()' "$GLOBAL_DISPATCHER"
+assert_contains 'git rev-parse --git-common-dir' "$GLOBAL_DISPATCHER"
+assert_contains 'dotfiles_hook_previous_hook_path()' "$GLOBAL_DISPATCHER"
+assert_contains 'git config --global --type=path --get "$DOTFILES_HOOK_PREVIOUS_CONFIG_KEY"' "$GLOBAL_DISPATCHER"
+assert_contains 'dotfiles_hook_canonical_path' "$GLOBAL_DISPATCHER"
 assert_not_contains '--no-verify' "$GLOBAL_PRE_COMMIT"
 assert_not_contains '--no-verify' "$GLOBAL_PRE_PUSH"
+assert_not_contains '--no-verify' "$GLOBAL_DISPATCHER"
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT

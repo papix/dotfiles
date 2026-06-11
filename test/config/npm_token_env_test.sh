@@ -7,9 +7,11 @@ TMP_BIN="$TMP_HOME/.local/bin"
 trap 'rm -rf "$TMP_HOME"' EXIT
 mkdir -p "$TMP_BIN"
 
-# bash_env.sh と claude_env.sh が source する env-common.sh をテスト用 config に配置
+# bash_env.sh と claude_env.sh が source する共有envをテスト用 config に配置
 mkdir -p "$TMP_HOME/.config"
+cp "$ROOT_DIR/config/env-paths.sh" "$TMP_HOME/.config/env-paths.sh"
 cp "$ROOT_DIR/config/env-common.sh" "$TMP_HOME/.config/env-common.sh"
+cp "$ROOT_DIR/config/npm-token-cache.sh" "$TMP_HOME/.config/npm-token-cache.sh"
 
 assert_contains() {
     local haystack="$1"
@@ -65,6 +67,18 @@ run_posix_env_file() {
     ' sh "$file"
 }
 
+run_husky_init() {
+    local path_value="$1"
+    local enable_npm_token_from_gh="${2:-}"
+
+    env -i HOME="$TMP_HOME" PATH="$path_value" DOTFILES_ENABLE_NPM_TOKEN_FROM_GH="$enable_npm_token_from_gh" sh -c '
+        . "$1"
+        printf "NPM_TOKEN=%s\n" "${NPM_TOKEN:-}"
+        printf "XDG_CACHE_HOME=%s\n" "${XDG_CACHE_HOME:-}"
+        printf "PATH=%s\n" "$PATH"
+    ' sh "$ROOT_DIR/config/husky/init.sh"
+}
+
 set_stale_mtime() {
     local target_file="$1"
     local timestamp=""
@@ -93,6 +107,11 @@ for file in \
     assert_path_starts_with "$path_value" "$TMP_HOME/.local/bin" "$file should prioritize local bin"
 
 done
+
+husky_output="$(run_husky_init "/usr/bin:/bin" "1")"
+assert_line_equals "$husky_output" 'NPM_TOKEN=' 'husky init should never export gh token even when opted in'
+assert_contains "$husky_output" "XDG_CACHE_HOME=$TMP_HOME/.cache" "husky init should source env-paths"
+assert_contains "$husky_output" "$TMP_HOME/.local/bin" "husky init should add local bin"
 
 cat >"$TMP_BIN/gh" <<'EOF'
 #!/usr/bin/env sh
@@ -142,6 +161,18 @@ assert_line_equals "$cache_output_without_opt_in" 'NPM_TOKEN=' 'bash_env should 
 
 cache_output="$(run_posix_env_file "$ROOT_DIR/config/bash_env.sh" "/usr/bin:/bin" "1")"
 assert_line_equals "$cache_output" 'NPM_TOKEN=token-from-cache' 'bash_env should fall back to cached NPM_TOKEN when opted in'
+cache_mode="$(stat -c %a "$cache_file" 2>/dev/null || stat -f %Lp "$cache_file")"
+if [[ "$cache_mode" != "600" ]]; then
+    echo "ASSERTION FAILED: expected loaded cache mode to be corrected to 600, got $cache_mode" >&2
+    exit 1
+fi
+
+rm -f "$cache_file"
+printf 'token-from-symlink-target' >"$TMP_HOME/symlink-token"
+ln -s "$TMP_HOME/symlink-token" "$cache_file"
+symlink_output="$(run_posix_env_file "$ROOT_DIR/config/bash_env.sh" "/usr/bin:/bin" "1")"
+assert_line_equals "$symlink_output" 'NPM_TOKEN=' 'bash_env should not load symlinked NPM_TOKEN cache'
+rm -f "$cache_file" "$TMP_HOME/symlink-token"
 
 printf 'stale-token' >"$cache_file"
 set_stale_mtime "$cache_file"
