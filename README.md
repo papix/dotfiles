@@ -53,11 +53,11 @@ GitHub CLI のトークンを npm token として使う場合は、`DOTFILES_ENA
 - global `pre-push`: `refs/heads/main` / `refs/heads/master` / `refs/heads/develop` への push を拒否します。delete push は対象外です。必要な場合だけ `VIBE_ALLOW_PROTECTED_PUSH=1 git push ...` で明示許可できます。
 - global hook は `${GIT_DIR}/hooks/pre-push` などの repo-local hook が存在し、自分自身でない場合に chain します。ただし repo-local `core.hooksPath` は global 設定を上書きするため、`.githooks` などを使うリポジトリでは global hook は実行されません。
 - `pre-commit`: `${XDG_CONFIG_HOME:-$HOME/.config}/gitleaks/gitleaks.local.toml` がある場合は staged 変更を `gitleaks` で検査し、その後 `prek` に委譲します。`.pre-commit-config.yaml` があるリポジトリで設定済み hook を実行し、このリポジトリでは `lint-shell` と `gitleaks protect --staged` を実行します。
-- `pre-push`: push 対象コミットに対して `gitleaks` を実行します。
+- `pre-push`: push 対象コミットに対して `gitleaks` を実行し、その後 `prek` に委譲します。`.pre-commit-config.yaml` / `prek.toml` がないリポジトリでは従来通り push 対象コミットの `gitleaks` だけを実行します。このリポジトリでは `bash test/run.sh`、`bash bin/lint-shell`、`shfmt -d`、`actionlint`、working tree / history の `gitleaks detect` を実行し、GitHub Actions CI 相当の検証を push 前に止めます。
 - `gitleaks.local.toml` は gitleaks 公式の自動読み込み先ではなく、dotfiles の hook が読む XDG 準拠のローカル rules fragment です。デフォルトでは `${HOME}/.ghq/github.com/papix` と `${HOME}/.worktrees/github.com/papix` 配下だけで、標準設定またはリポジトリの `.gitleaks.toml` にローカルルールを追加した一時 config を生成して実行します。
 - GitHub Actions の `CI` でも `secret-scan` ジョブが `gitleaks` を実行します。
 - 既存リポジトリに適用する場合は、各リポジトリで `git init` を実行してください。
-- `prek` の hook は `SKIP=lint-shell,gitleaks git commit -m 'message'` のように個別スキップできます。
+- `prek` の hook は `SKIP=lint-shell,gitleaks git commit -m 'message'` や `SKIP=test-run,actionlint git push` のように個別スキップできます。pre-push の push 範囲 scan だけを一時的にスキップする場合は `SKIP=gitleaks git push`、CI 相当の secret scan だけをスキップする場合は `SKIP=gitleaks-working-tree,gitleaks-history git push` を使います。
 
 ## 便利コマンド
 

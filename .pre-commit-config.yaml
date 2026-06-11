@@ -9,6 +9,7 @@ repos:
         always_run: true
         stages:
           - pre-commit
+          - pre-push
       - id: gitleaks
         name: gitleaks
         entry: bash bin/gitleaks-local protect --staged --verbose --redact
@@ -17,3 +18,43 @@ repos:
         always_run: true
         stages:
           - pre-commit
+      - id: test-run
+        name: test-run
+        entry: bash test/run.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages:
+          - pre-push
+      - id: shell-format-check
+        name: shell-format-check
+        entry: bash -c 'git ls-files "*.sh" | xargs shfmt -d -i 4 --'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages:
+          - pre-push
+      - id: actionlint
+        name: actionlint
+        entry: actionlint
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages:
+          - pre-push
+      - id: gitleaks-working-tree
+        name: gitleaks-working-tree
+        entry: bash bin/gitleaks-local detect --source . --no-git --redact
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages:
+          - pre-push
+      - id: gitleaks-history
+        name: gitleaks-history
+        entry: bash bin/gitleaks-local detect --source . --redact
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages:
+          - pre-push

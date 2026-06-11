@@ -2,10 +2,57 @@
 set -euo pipefail
 
 # pre-push フック
-# gitleaks で push 対象コミットをスキャンする
+# gitleaks で push 対象コミットをスキャンし、prek 設定があれば委譲する
 
 ZERO_SHA="0000000000000000000000000000000000000000"
+HOOK_DIR="${BASH_SOURCE[0]%/*}"
+ROOT_DIR="$PWD"
 local_gitleaks_config="${XDG_CONFIG_HOME:-${HOME}/.config}/gitleaks/gitleaks.local.toml"
+push_refs_dir="${TMPDIR:-/tmp}/dotfiles-pre-push.$$.$RANDOM"
+push_refs_file="${push_refs_dir}/refs"
+hook_args=(hook-impl --hook-dir "$HOOK_DIR" --hook-type=pre-push --skip-on-missing-config -- "$@")
+
+trap 'rm -rf "$push_refs_dir"' EXIT
+
+if ! mkdir -m 700 "$push_refs_dir"; then
+    echo "[ERROR] failed to create temporary directory: $push_refs_dir" >&2
+    exit 1
+fi
+
+cat >"$push_refs_file"
+
+skip_enabled() {
+    local token="$1"
+    local skip_value=",${SKIP:-},"
+
+    [[ "$skip_value" == *",$token,"* ]]
+}
+
+strip_prek_skip_gitleaks() {
+    local token
+    local new_skip=""
+    local -a skip_tokens=()
+
+    IFS=, read -r -a skip_tokens <<<"${SKIP:-}"
+    for token in "${skip_tokens[@]}"; do
+        if [[ -z "$token" || "$token" == "gitleaks" ]]; then
+            continue
+        fi
+
+        if [[ -n "$new_skip" ]]; then
+            new_skip="${new_skip},${token}"
+        else
+            new_skip="$token"
+        fi
+    done
+
+    if [[ -n "$new_skip" ]]; then
+        SKIP="$new_skip"
+        export SKIP
+    else
+        unset SKIP
+    fi
+}
 
 scan_gitleaks() {
     local log_opts="$1"
@@ -37,44 +84,77 @@ scan_gitleaks() {
     echo "[gitleaks] No secrets detected in ${target}."
 }
 
-# SKIP 環境変数で gitleaks をスキップ可能
-if [[ "${SKIP:-}" == *"gitleaks"* ]]; then
+run_push_gitleaks() {
+    local scanned=0
+
+    # gitleaks が利用可能か確認
+    if ! command -v gitleaks >/dev/null 2>&1 && ! command -v gitleaks-local >/dev/null 2>&1 && [[ ! -x "${HOME}/.local/bin/gitleaks-local" ]]; then
+        echo "[ERROR] gitleaks not found."
+        echo "Install with: brew install gitleaks"
+        echo ""
+        echo "To skip this check: SKIP=gitleaks git push"
+        return 1
+    fi
+
+    while read -r local_ref local_sha remote_ref remote_sha; do
+        if [[ -z "${local_ref:-}" || -z "${local_sha:-}" || -z "${remote_ref:-}" || -z "${remote_sha:-}" ]]; then
+            continue
+        fi
+
+        # 削除 push は新規コミットを含まないためスキップ
+        if [[ "$local_sha" == "$ZERO_SHA" ]]; then
+            continue
+        fi
+
+        scanned=1
+
+        if [[ "$remote_sha" == "$ZERO_SHA" ]]; then
+            # 新規ブランチ push は既存参照に含まれないコミットのみ対象
+            scan_gitleaks "${local_sha} --not --all" "$local_ref" || return 1
+        else
+            scan_gitleaks "${remote_sha}..${local_sha}" "$local_ref" || return 1
+        fi
+    done <"$push_refs_file"
+
+    if [[ "$scanned" -eq 0 ]]; then
+        echo "[gitleaks] No refs to scan. Skipping."
+    fi
+}
+
+run_prek() {
+    local -a cmd=("$@")
+
+    if "${cmd[@]}" --version >/dev/null 2>&1; then
+        strip_prek_skip_gitleaks
+        "${cmd[@]}" "${hook_args[@]}" <"$push_refs_file"
+        exit $?
+    fi
+}
+
+if skip_enabled gitleaks; then
     echo "[gitleaks] Skipped by SKIP environment variable"
+else
+    run_push_gitleaks
+fi
+
+if [[ ! -f "$ROOT_DIR/.pre-commit-config.yaml" && ! -f "$ROOT_DIR/prek.toml" ]]; then
     exit 0
 fi
 
-# gitleaks が利用可能か確認
-if ! command -v gitleaks >/dev/null 2>&1 && ! command -v gitleaks-local >/dev/null 2>&1 && [[ ! -x "${HOME}/.local/bin/gitleaks-local" ]]; then
-    echo "[ERROR] gitleaks not found."
-    echo "Install with: brew install gitleaks"
-    echo ""
-    echo "To skip this check: SKIP=gitleaks git push"
-    exit 1
+if [[ -n "${PREK:-}" ]]; then
+    run_prek "$PREK"
 fi
 
-scanned=0
-while read -r local_ref local_sha remote_ref remote_sha; do
-    if [[ -z "${local_ref:-}" || -z "${local_sha:-}" || -z "${remote_ref:-}" || -z "${remote_sha:-}" ]]; then
-        continue
-    fi
-
-    # 削除 push は新規コミットを含まないためスキップ
-    if [[ "$local_sha" == "$ZERO_SHA" ]]; then
-        continue
-    fi
-
-    scanned=1
-
-    if [[ "$remote_sha" == "$ZERO_SHA" ]]; then
-        # 新規ブランチ push は既存参照に含まれないコミットのみ対象
-        scan_gitleaks "${local_sha} --not --all" "$local_ref" || exit 1
-    else
-        scan_gitleaks "${remote_sha}..${local_sha}" "$local_ref" || exit 1
-    fi
-done
-
-if [[ "$scanned" -eq 0 ]]; then
-    echo "[gitleaks] No refs to scan. Skipping."
+if command -v prek >/dev/null 2>&1; then
+    run_prek prek
 fi
 
-exit 0
+if command -v mise >/dev/null 2>&1; then
+    run_prek mise exec prek -- prek
+fi
+
+echo "[ERROR] prek not found."
+echo "Install with: brew install prek"
+echo "Or enable via mise: mise use -g prek@latest"
+
+exit 1
