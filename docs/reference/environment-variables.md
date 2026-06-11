@@ -32,9 +32,7 @@
 ### `ALLOW_UNVERIFIED_DOWNLOAD`
 - **型**: boolean (1/0)
 - **デフォルト**: 0
-- **説明**: チェックサム取得や検証ができない場合のダウンロード継続を許可
-- **状態**: 廃止済み。`setup.sh` では警告を出したうえで無視される
-- **使用例**: `export ALLOW_UNVERIFIED_DOWNLOAD=1`
+- **説明**: 廃止済み。HackGen はバージョン固定 + 埋め込みチェックサムで検証するため、`setup.sh` では警告を出したうえで無視される
 
 ## ツール固有
 
@@ -56,13 +54,13 @@
 - **型**: string
 - **デフォルト**: `$HOME/.cache`
 - **説明**: キャッシュのベースディレクトリ。`dotfiles/npm-token` などを保存
-- **設定場所**: `config/zshenv`, `config/bash_env.sh`, `config/claude_env.sh`
+- **設定場所**: `config/zshenv`, `config/env-paths.sh`
 
 #### `XDG_STATE_HOME`
 - **型**: string
 - **デフォルト**: `$HOME/.local/state`
-- **説明**: 状態ファイルのベースディレクトリ。zsh 履歴は `$XDG_STATE_HOME/zsh/history`
-- **設定場所**: `config/zshenv`, `config/bash_env.sh`, `config/claude_env.sh`
+- **説明**: 状態ファイルのベースディレクトリ。zsh 履歴は `$XDG_STATE_HOME/zsh/history`、local backup は `$XDG_STATE_HOME/dotfiles/local-backups`
+- **設定場所**: `config/zshenv`, `config/env-paths.sh`
 
 ### 開発ツール
 
@@ -84,6 +82,7 @@
 - **説明**: `NPM_TOKEN` 未設定時に `gh auth token` を npm token として使う
 - **使用例**: `export DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1`
 - **設定場所**: `~/.zshenv.local`, `~/.zshrc.local`
+- **注意**: `~/.zshenv.local` には遅い secret manager 呼び出しを書かず、軽量な export だけにしてください。Husky init は `NPM_TOKEN` を増やしません。
 
 #### `GOPATH`
 - **型**: string
@@ -118,7 +117,7 @@
 
 ## ローカル設定
 
-`~/.zshrc.local` / `~/.zshenv.local` は、プロキシや PATH などの machine-specific な設定に使います。秘密情報は gitignore 対象ファイルか OS 側の secret manager で管理してください。
+`~/.zshrc.local` / `~/.zshenv.local` は、プロキシや PATH などの machine-specific な設定に使います。秘密情報の本体は OS 側の secret manager で管理し、local file には参照や最小限の glue だけを置いてください。詳細は [local / secret ファイルを管理する](../how-to/manage-local-secrets.md) を参照してください。
 
 ```bash
 # プロキシ設定

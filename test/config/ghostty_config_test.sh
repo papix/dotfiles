@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 GHOSTTY_CONFIG="$ROOT_DIR/config/ghostty/config"
-COMMON_LIB="$ROOT_DIR/setup/lib/common.sh"
+CONFIG_LINKS_LIB="$ROOT_DIR/setup/lib/config-links.sh"
 
 assert_file_exists() {
     local path="$1"
@@ -29,6 +29,6 @@ assert_contains 'theme = "iTerm2 Solarized Dark"' "$GHOSTTY_CONFIG"
 assert_contains 'minimum-contrast = 3' "$GHOSTTY_CONFIG"
 assert_contains 'term = xterm-256color' "$GHOSTTY_CONFIG"
 
-assert_contains 'set_config_file_target "/config/ghostty/config" "${config_home}/ghostty/config"' "$COMMON_LIB"
+assert_contains 'set_config_file_target "/config/ghostty/config" "${config_home}/ghostty/config"' "$CONFIG_LINKS_LIB"
 
 echo "ghostty_config_test: ok"

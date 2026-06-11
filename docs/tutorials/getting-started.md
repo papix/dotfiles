@@ -49,10 +49,10 @@ bash setup.sh
 
 スクリプトは以下を自動的に行います：
 - ✅ OSを検出（macOS/Linux）
-- ✅ Homebrewをインストール（未インストールの場合）
-- ✅ `Brewfile` に定義されたツールをインストール
+- ✅ Homebrew がある場合は `Brewfile` に定義されたツールをインストール
 - ✅ 設定ファイルのシンボリックリンクを作成
-- ✅ フォントをインストール
+- ✅ `--allow-homebrew-install` 指定時だけ Homebrew 公式インストーラを実行
+- ✅ `--with-hackgen` 指定時だけ HackGen フォントをインストール
 
 必要なら、事前にローカル環境変数として secrets を用意してください。
 

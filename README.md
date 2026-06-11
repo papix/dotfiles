@@ -41,7 +41,11 @@ bash setup.sh
 
 ### Secrets
 
-秘密情報は `~/.zshenv.local` / `~/.zshrc.local` などの gitignore 対象ファイル、または OS 側の secret manager で管理してください。GitHub CLI のトークンを npm token として使う場合は、`DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1` を設定したときだけ `gh auth token` から安全な権限で `XDG_CACHE_HOME` 配下にキャッシュします。
+秘密情報の本体は OS 側の secret manager などで管理し、平文 secret を Git に入れないでください。PC 固有の設定や secret 参照は `~/.zshenv.local` / `~/.zshrc.local` などの gitignore 対象ファイルに置きます。用途別の置き場所と権限確認は [local / secret ファイルを管理する](docs/how-to/manage-local-secrets.md) を参照してください。
+
+`backup-local-files` は local 設定の復元用 archive を `${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/local-backups/` に作成します。既定では secret 候補の内容を保存しません。復元性を優先する場合だけ `backup-local-files --include-secrets` を明示してください。
+
+GitHub CLI のトークンを npm token として使う場合は、`DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1` を設定したときだけ `gh auth token` から安全な権限で `XDG_CACHE_HOME` 配下にキャッシュします。
 
 ### Git hooks
 
@@ -59,8 +63,9 @@ bash setup.sh
 
 - `vless <file...>`: nvim の閲覧専用モードで開き、外部更新時は自動で再読込します。
 - `iterm-notify [message...]`: iTerm2 の OSC 9 通知を送ります。SSH + tmux 経由でも通知でき、非アクティブな tmux window で実行した場合は window list に通知印を残します。
-- `work`: tmux または cmux 内で、Claude / Codex / shell の作業レイアウトを開きます。`~/.local/bin/work` に配置される script でも利用できます。
-- `wt`: git worktree を明示的に作成・表示・削除します。`wt new` は名前省略時に `worktree-YYYYmmdd-HHMMSS` 形式で自動命名します。`wt where` は現在の worktree 種別・branch・path を表示し、`wt done` は clean な linked worktree を削除して安全に消せる branch だけ `git branch -d` で片付けます。`wt new --copy-local-env` は ignored な `.env.local` / `.env.*.local` と、`.worktreeinclude` / `${XDG_CONFIG_HOME:-$HOME/.config}/wt/include` で allowlist した ignored なファイルを新規 worktree にコピーします。`wt open` / `wt remove` は引数なしで peco 選択できます。`wt doctor` は既定で現在の repository に絞って cleanup 候補を表示し、`--all-repos` で管理下 worktree を横断表示します。`~/.local/bin/wt` に配置される script なので、Claude / Codex などの非対話 shell からも利用できます。script 実行時は対象 worktree path を出力します。
+- `backup-local-files [--include-secrets] [--dry-run]`: local 設定の復元用 archive を作ります。`--list <archive>` で中身を確認できます。
+- `work`: tmux 内で、Claude / Codex / shell の作業レイアウトを開きます。`~/.local/bin/work` に配置される script でも利用できます。
+- `wt`: git worktree を明示的に作成・表示・削除します。`wt new` は名前省略時に `worktree-YYYYmmdd-HHMMSS` 形式で自動命名します。`wt where` は現在の worktree 種別・branch・path を表示し、`wt done` は clean な linked worktree を削除して安全に消せる branch だけ `git branch -d` で片付けます。`wt new --copy-local-env` は ignored な `.env.local` / `.env.*.local` と、`.worktreeinclude` / `${XDG_CONFIG_HOME:-$HOME/.config}/wt/include` で allowlist した ignored なファイルを新規 worktree にコピーします。`wt open` / `wt remove` は引数なしで peco 選択できます。`wt doctor` は既定で現在の repository に絞って cleanup 候補を表示し、`--all-repos` で管理下 worktree を横断表示します。`~/.local/bin/wt` に配置される script なので、Claude / Codex などの非対話 shell からも利用できます。script 実行時は対象 worktree path を出力します。`setup.sh` は `bin/*` の実行可能ファイルだけを `~/.local/bin` にリンクし、内部 helper の `bin/lib` はリンクしません。`wt` は repo 側の `bin/lib/wt` を読むため、単体コピーではなく symlink 経由で利用してください。
 - `Ctrl+B`: 現在の Git リポジトリの `[branch]` / `[worktree]` を peco で選び、現在の shell で切り替えます。
 
 ## 破壊的変更 (Breaking Changes)

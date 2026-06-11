@@ -7,7 +7,7 @@ A comprehensive dotfiles repository providing a modular Zsh configuration, tmux 
 ## Tech Stack
 
 - Shell: Zsh (modular configuration)
-- Terminal Workspace: cmux (macOS) + tmux/tmux-powerline fallback
+- Terminal Workspace: tmux/tmux-powerline
 - Editor: Neovim
 - Package Manager: Homebrew
 - Tools: peco, ghq, direnv, mise, prek, actionlint, gitleaks, shellcheck, shfmt, tig, tree, colordiff, tldr, ag, roots, azure-cli
@@ -33,8 +33,8 @@ export DISABLE_AUTO_TMUX=1
 ## Key Features
 
 - **Git hooks**: prek-based pre-commit hooks and gitleaks secret scanning
-- **Fonts**: HackGen Nerd Font auto-installation
-- **cmux/tmux**: cmux-native workspaces on macOS, tmux fallback session management, Git repository-aware tmux window names
+- **Fonts**: HackGen Nerd Font optional installation via `bash setup.sh --with-hackgen`
+- **tmux**: tmux session management and Git repository-aware tmux window names
 - **Clipboard**: OSC52 fallback support (works in remote environments)
 
 ## Important Notes
@@ -45,7 +45,7 @@ export DISABLE_AUTO_TMUX=1
 
 ### Platform Support
 - macOS: Package management via Homebrew
-- Linux: apt/yum/pacman support, automatic Linuxbrew setup
+- Linux: apt/yum/pacman support, optional Linuxbrew setup via `bash setup.sh --allow-homebrew-install`
 - Codespaces: Special configuration support
 
 ### Module Structure
@@ -61,7 +61,7 @@ Zsh configuration managed by numbered modules in `config/zsh/`:
 - 70-functions.zsh: Utility functions
 - 80-*.zsh: External tool integrations (editor, peco, pnpm)
 - 81-git.zsh: Git extensions
-- 82-tmux.zsh: cmux-aware tmux integration and auto-start
+- 82-tmux.zsh: tmux integration and auto-start
 - 90-external.zsh: Other external tools
 
 See respective documentation for details.

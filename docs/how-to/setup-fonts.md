@@ -32,9 +32,9 @@ ls ~/.local/share/fonts/HackGen*NF*.ttf
 2. `Minimum Contrast` を有効化して、必要最小限だけスライダーを上げる
 3. その後 tmux を再読み込みして表示を確認する（`Ctrl-q r`）
 
-#### cmux
+#### Ghostty
 
-cmuxのターミナル表示はGhostty互換設定を参照します。`bash setup.sh` を実行すると、`config/ghostty/config` が `~/.config/ghostty/config` にシンボリックリンクされます。
+`bash setup.sh` を実行すると、`config/ghostty/config` が `~/.config/ghostty/config` にシンボリックリンクされます。
 
 既定値はiTerm2の設定に合わせています。
 
@@ -46,13 +46,7 @@ minimum-contrast = 3
 term = xterm-256color
 ```
 
-反映するにはcmuxで `Cmd+Shift+,` を押すか、次を実行します。
-
-```bash
-cmux reload-config
-```
-
-フォントが既存のsurfaceへ反映されない場合は、新しいsurfaceまたはworkspaceを開き直してください。
+反映するには Ghostty を再読み込みしてください。
 
 #### VS Code / Cursor
 `settings.json`に以下を追加：
@@ -106,7 +100,7 @@ export TMUX_POWERLINE_PATCHED_FONT_IN_USE="true"
 3. tmuxを再起動
 
 #### フォントが見つからない場合
-setup.shを実行してフォントをインストール：
+`--with-hackgen` を指定してフォントをインストール：
 ```bash
-./setup.sh
+./setup.sh --with-hackgen
 ```

@@ -1,5 +1,1 @@
-tap "manaflow-ai/cmux"
-
 brew "podman"
-
-cask "cmux"
