@@ -1,14 +1,16 @@
 #!/usr/bin/env zsh
-set -euo pipefail
 
-script_path="${0:A}"
-wt_script="${script_path:h}/wt"
-
-if [[ ! -r "$wt_script" ]]; then
-    echo "Error: wt script not found" >&2
-    exit 1
+# work の公開 entrypoint。source 時は関数定義だけを読み込み、
+# script 実行時は AI workspace を起動する。
+if [[ "${ZSH_EVAL_CONTEXT:-}" != *:file ]]; then
+    set -euo pipefail
 fi
 
-source "$wt_script"
+typeset -g __DOTFILES_WT_BIN_DIR="${${(%):-%x}:A:h}"
+typeset -g __DOTFILES_WT_LIB_DIR="${__DOTFILES_WT_BIN_DIR}/lib/wt"
 
-work "$@"
+source "${__DOTFILES_WT_LIB_DIR}/work.zsh"
+
+if [[ "${ZSH_EVAL_CONTEXT:-}" != *:file ]]; then
+    work "$@"
+fi

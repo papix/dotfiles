@@ -35,13 +35,16 @@ bash setup.sh
 
 ### 2.5. ローカル secrets を用意する
 
-必要な secrets は `~/.zshenv.local` / `~/.zshrc.local` などの gitignore 対象ファイルか、OS 側の secret manager で管理してください。
+必要な secrets の本体は OS 側の secret manager などで管理してください。PC 固有の設定や secret 参照は `~/.zshenv.local` / `~/.zshrc.local` などの gitignore 対象ファイルに置きます。
 
 ```bash
-export NPM_TOKEN="..."
+touch ~/.zshenv.local ~/.zshrc.local
+chmod 600 ~/.zshenv.local ~/.zshrc.local
 ```
 
 GitHub CLI のトークンを npm token として使う場合は、`DOTFILES_ENABLE_NPM_TOKEN_FROM_GH=1` を設定してください。`NPM_TOKEN` が未設定の場合だけ、`gh auth token` から安全な権限で `XDG_CACHE_HOME` 配下にキャッシュします。
+
+local file と secret manager の使い分けは [local / secret ファイルを管理する](./manage-local-secrets.md) を参照してください。
 
 ### 3. シェルの再起動
 

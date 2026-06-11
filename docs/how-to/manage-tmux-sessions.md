@@ -4,8 +4,6 @@
 
 このプロジェクトでは、Linux のローカルターミナルで ghq 管理下のリポジトリごとに tmux セッションを自動作成・管理します。
 
-macOS で cmux を使っている場合は、cmux のワークスペースとペインを優先します。cmux 内では tmux の自動起動と `tmux` ラッパーを無効化し、`work` は cmux の新規ワークスペースを作成します。
-
 ## 自動セッション管理
 
 ### セッション名の規則
@@ -59,20 +57,6 @@ exit  # すべてのウィンドウで実行
 
 ## カスタマイズ
 
-### cmux向けキーバインド
-
-`~/.config/cmux/cmux.json` は `config/cmux/cmux.json` へのシンボリックリンクとして配置されます。主な tmux 風キーバインドは次の通りです。
-
-```text
-Ctrl-q c      新しいworkspace
-Ctrl-q n/b    次/前のworkspace
-Ctrl-q 1-9    番号でworkspace移動
-Ctrl-q s/v    下/右にsplit
-Ctrl-q h/j/k/l pane移動
-Ctrl-q q/Q    surface/workspaceを閉じる
-Ctrl-q V      cmux copy mode
-```
-
 ### Linuxでの自動起動を無効化
 
 特定の環境で自動起動を無効にする：
@@ -96,7 +80,7 @@ session_name=$(basename "$ghq_root")
 この設定では、ステータスラインを下部2行で表示します。
 
 - 1行目: ウィンドウ一覧（window list）。GitHub repo はアイコン + repo名で表示し、worktree は `repo:worktree` まで表示
-- 2行目: Git、Claude usage、日付/時刻などの補助情報（tmux-powerline）。branch 表示の左に現在 window の詳細名（アイコン + owner/repo、worktree では `owner/repo:worktree`）を表示
+- 2行目: Git、日付/時刻などの補助情報（tmux-powerline）。branch 表示の左に現在 window の詳細名（アイコン + owner/repo、worktree では `owner/repo:worktree`）を表示
 
 設定を反映するには tmux 内で次を実行します：
 

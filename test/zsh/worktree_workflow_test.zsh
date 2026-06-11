@@ -2,91 +2,10 @@
 set -euo pipefail
 
 ROOT_DIR="${0:A:h:h:h}"
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+source "$ROOT_DIR/test/lib/assert.zsh"
 
-function assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected: ${expected}" >&2
-        echo "  actual  : ${actual}" >&2
-        return 1
-    fi
-}
-
-function assert_file_exists() {
-    local path="$1"
-    local message="$2"
-    if [[ ! -e "$path" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  missing: ${path}" >&2
-        return 1
-    fi
-}
-
-function assert_file_not_exists() {
-    local path="$1"
-    local message="$2"
-    if [[ -e "$path" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  unexpected: ${path}" >&2
-        return 1
-    fi
-}
-
-function assert_symlink_exists() {
-    local path="$1"
-    local message="$2"
-    if [[ ! -L "$path" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  missing symlink: ${path}" >&2
-        return 1
-    fi
-}
-
-function assert_executable() {
-    local path="$1"
-    local message="$2"
-    if [[ ! -x "$path" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  not executable: ${path}" >&2
-        return 1
-    fi
-}
-
-function real_path() {
-    local path="$1"
-    (
-        builtin cd -- "$path" >/dev/null 2>&1 && pwd -P
-    )
-}
-
-function assert_not_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if [[ "$haystack" == *"$needle"* ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  unexpected: ${needle}" >&2
-        echo "  actual    : ${haystack}" >&2
-        return 1
-    fi
-}
-
-function assert_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if [[ "$haystack" != *"$needle"* ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected: ${needle}" >&2
-        echo "  actual  : ${haystack}" >&2
-        return 1
-    fi
-}
+TMP_DIR="$(test_make_temp_dir)"
+test_register_temp_cleanup
 
 function zle() { return 0 }
 function bindkey() {
@@ -124,8 +43,6 @@ unset SSH_CONNECTION
 unset TERM_PROGRAM
 unset VSCODE_INJECTION
 unset DISABLE_AUTO_TMUX
-unset CMUX_WORKSPACE_ID
-unset CMUX_SURFACE_ID
 export PS1=""
 typeset -gA COMMAND_CACHE
 
@@ -145,7 +62,7 @@ function ghq() {
 source "$ROOT_DIR/config/zsh/81-git.zsh"
 source "$ROOT_DIR/config/zsh/82-tmux.zsh"
 
-for fn in work wt __wt_new __wt_open __wt_where __wt_done __wt_remove __wt_prune __wt_doctor __wt_worktree_root_path git-switch-worktree git-peco-switch; do
+for fn in work wt git-switch-worktree git-peco-switch; do
     if ! typeset -f "$fn" >/dev/null 2>&1; then
         echo "ASSERTION FAILED: expected function ${fn} to be defined" >&2
         exit 1
@@ -168,12 +85,22 @@ for script in work wt git-switch-worktree; do
 done
 assert_executable "$ROOT_DIR/bin/dotfiles-ai-run" "expected dotfiles-ai-run to be installed as a script"
 
+help_output="$(wt help)"
+assert_contains "wt new [options] [branch]" "$help_output" "wt help should expose the public new subcommand"
+assert_contains "wt doctor [--fetch] [--all-repos]" "$help_output" "wt help should expose the public doctor subcommand"
+new_help_output="$(wt new --help)"
+assert_contains "--copy-local-env" "$new_help_output" "wt new --help should expose local env copy"
+
 ai_command="$(__dotfiles_ai_command_line codex '--flag "two words" ; touch /tmp/pwn')"
 assert_contains "$ROOT_DIR/bin/dotfiles-ai-run codex" "$ai_command" "AI command should use the safe launcher"
 assert_not_contains "; touch" "$ai_command" "AI command should quote local args before sending them to a shell"
 
 resolved_wt="$(PATH="$ROOT_DIR/bin:$PATH" zsh -df -c 'command -v wt')"
 assert_eq "$ROOT_DIR/bin/wt" "$resolved_wt" "wt should be discoverable from PATH as a script"
+if PATH="$ROOT_DIR/bin:$PATH" zsh -df -c 'source "$1"; typeset -f work >/dev/null 2>&1' _ "$ROOT_DIR/bin/wt"; then
+    echo "ASSERTION FAILED: bin/wt should not define work when sourced" >&2
+    exit 1
+fi
 
 bindkey_invocations="$(cat "$BINDKEY_MOCK_LOG")"
 assert_contains "^b\\tgit-peco-switch" "$bindkey_invocations" "Ctrl+B should be bound to git-peco-switch"
@@ -211,7 +138,7 @@ git -C "$malicious_repo_path" remote add origin 'https://example.com/a/../../../
 wt new feature-foo >/dev/null 2>&1
 assert_file_exists "$expected_path/.git" "wt new should create a linked worktree"
 expected_real_path="$(real_path "$expected_path")"
-assert_eq "$expected_real_path" "$PWD" "wt new should cd into the created worktree outside tmux/cmux"
+assert_eq "$expected_real_path" "$PWD" "wt new should cd into the created worktree outside tmux"
 current_branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
 assert_eq "feature-foo" "$current_branch" "wt new should check out the requested branch inside the new worktree"
 where_output="$(wt where)"
@@ -436,49 +363,8 @@ function peco() { cat }
 
 cd "$repo_path"
 
-tmp_bin="$TMP_DIR/bin"
-mkdir -p "$tmp_bin"
-cat >"$tmp_bin/cmux" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-
-printf '%s\n' "$*" >> "$CMUX_LOG"
-printf 'OK workspace:7\n'
-EOF
-chmod +x "$tmp_bin/cmux"
-
-old_path="$PATH"
-export PATH="$tmp_bin:$PATH"
-export CMUX_LOG="$TMP_DIR/cmux.log"
-export CMUX_WORKSPACE_ID="workspace:1"
-export CMUX_SURFACE_ID="surface:1"
-: >"$CMUX_LOG"
-
-wt open feature-foo >/dev/null 2>&1
-cmux_invocations="$(cat "$CMUX_LOG")"
-assert_contains "new-workspace --name feature-foo --cwd $expected_real_path" "$cmux_invocations" "wt open should create a plain cmux workspace for the worktree"
-assert_not_contains "claude" "$cmux_invocations" "wt open should not launch AI tools implicitly"
-assert_not_contains "codex" "$cmux_invocations" "wt open should not launch AI tools implicitly"
-
-function peco() {
-    local candidate=""
-    while IFS= read -r candidate; do
-        if [[ "$candidate" == "$expected_path" ]]; then
-            print -r -- "$candidate"
-            return 0
-        fi
-    done
-    return 0
-}
-
-: >"$CMUX_LOG"
-wt open >/dev/null 2>&1
-cmux_invocations="$(cat "$CMUX_LOG")"
-assert_contains "new-workspace --name feature-foo --cwd $expected_real_path" "$cmux_invocations" "wt open without args should select a worktree with peco"
-
 BUFFER=""
 CURSOR=0
-: >"$CMUX_LOG"
 function peco() {
     local candidate=""
     while IFS= read -r candidate; do
@@ -491,17 +377,10 @@ function peco() {
 }
 
 git-peco-switch >/dev/null 2>&1
-cmux_invocations="$(cat "$CMUX_LOG")"
-assert_eq "" "$cmux_invocations" "git-peco-switch should not open a new cmux workspace for a selected worktree"
 assert_eq "$expected_real_path" "$PWD" "git-peco-switch should cd to the selected worktree"
 
 unfunction peco
 function peco() { cat }
-
-export PATH="$old_path"
-unset CMUX_LOG
-unset CMUX_WORKSPACE_ID
-unset CMUX_SURFACE_ID
 
 cd "$repo_path"
 rm -rf "$expected_path"
