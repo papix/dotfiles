@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-TMUX_CONF="$ROOT_DIR/config/tmux.conf"
+TMUX_OPTIONS_CONF="$ROOT_DIR/config/tmux/options.conf"
 ZSH_TMUX_FILE="$ROOT_DIR/config/zsh/82-tmux.zsh"
 
 assert_contains() {
@@ -16,7 +16,7 @@ assert_contains() {
 }
 
 # 期待: tmux サーバーは client の PATH を更新対象に含める
-assert_contains 'set -ga update-environment "PATH"' "$TMUX_CONF"
+assert_contains 'set -ga update-environment "PATH"' "$TMUX_OPTIONS_CONF"
 
 # 期待: tmux 内で起動した zsh は解決済み PATH をサーバー側へ同期する
 assert_contains 'command tmux set-environment -g PATH "$PATH"' "$ZSH_TMUX_FILE"

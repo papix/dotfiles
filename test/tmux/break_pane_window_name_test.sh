@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-TMUX_CONF="$ROOT_DIR/config/tmux.conf"
+TMUX_KEYS_CONF="$ROOT_DIR/config/tmux/keys.conf"
 BREAK_PANE_SCRIPT="$ROOT_DIR/config/zsh/functions/tmux-break-pane-with-window-name-refresh"
 
 assert_contains() {
@@ -23,9 +23,9 @@ if [[ ! -x "$BREAK_PANE_SCRIPT" ]]; then
     exit 1
 fi
 
-tmux_binding="$(grep -F 'bind ! run-shell' "$TMUX_CONF" || true)"
+tmux_binding="$(grep -F 'bind ! run-shell' "$TMUX_KEYS_CONF" || true)"
 assert_contains 'tmux-break-pane-with-window-name-refresh \"#{pane_id}\" \"#{session_id}\" \"#{client_name}\"' "$tmux_binding" "prefix+! should refresh window names after break-pane"
-tmux_o_binding="$(grep -F 'bind o run-shell' "$TMUX_CONF" || true)"
+tmux_o_binding="$(grep -F 'bind o run-shell' "$TMUX_KEYS_CONF" || true)"
 assert_contains 'tmux-break-pane-with-window-name-refresh \"#{pane_id}\" \"#{session_id}\" \"#{client_name}\"' "$tmux_o_binding" "prefix+o should refresh window names after break-pane"
 
 tmp_root="$(mktemp -d)"

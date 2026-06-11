@@ -37,9 +37,12 @@ export TMUX_POWERLINE_STATUS_JUSTIFICATION="left"
 # 2-line status bar
 export TMUX_POWERLINE_STATUS_VISIBILITY="2"
 
+# tmux-powerline default is 1s; keep remote mosh/tmux sessions lighter.
+export TMUX_POWERLINE_STATUS_INTERVAL="5"
+
 # line 1: left segments + window list
-# line 2: date + cpu + memory + active pane repository/branch on left + claude usage on right
+# line 2: date + cpu + memory + active pane repository/branch on left
 export TMUX_POWERLINE_WINDOW_STATUS_LINE="0"
 export TMUX_POWERLINE_STATUS_FORMAT_WINDOW="${TMUX_POWERLINE_STATUS_FORMAT_LEFT_DEFAULT}${TMUX_POWERLINE_STATUS_FORMAT_WINDOW_DEFAULT}"
 export TMUX_POWERLINE_STATUS_FORMAT_LEFT="#[align=left]#(bash -lc 'source \"${HOME}/.tmux/plugins/tmux-powerline/lib/headers.sh\"; tp_process_settings; TMUX_POWERLINE_LEFT_STATUS_SEGMENTS=(\"date_compact 31 255\" \"cpu_usys 166 235\" \"mem_used 37 235\" \"git_repo 33 235 default_separator no_sep_bg_color no_sep_fg_color no_spacing_disable no_separator_disable\" \"git_branch_status 64 235 default_separator no_sep_bg_color no_sep_fg_color no_spacing_disable no_separator_disable\"); tp_print_powerline_side left')"
-export TMUX_POWERLINE_STATUS_FORMAT_RIGHT="#[nolist align=right range=right #{E:status-right-style}]#(bash -lc 'source \"${TMUX_POWERLINE_DIR_USER_SEGMENTS}/claude_usage.sh\" >/dev/null 2>&1; run_segment 2>/dev/null')#[norange default]"
+export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=""

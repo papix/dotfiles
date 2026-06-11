@@ -74,21 +74,6 @@ tmux_git_repo_label_from_root_with_mode() {
         fi
     fi
 
-    if [[ "$trimmed_repo_path" == /var/tmp/vibe-kanban/worktrees/* ]]; then
-        relative_path="${trimmed_repo_path#/var/tmp/vibe-kanban/worktrees/}"
-        worktree_name="${relative_path%%/*}"
-
-        if [[ "$relative_path" != "$worktree_name" ]]; then
-            relative_path="${relative_path#*/}"
-            repo_name="${relative_path%%/*}"
-
-            if [[ -n "$worktree_name" && -n "$repo_name" ]]; then
-                tmux_git_repo_worktree_short_label "$worktree_name" "$repo_name"
-                return 0
-            fi
-        fi
-    fi
-
     if [[ "$trimmed_repo_path" == "$HOME"/.ghq/github.com/* ]]; then
         relative_path="${trimmed_repo_path#"$HOME"/.ghq/github.com/}"
         owner="${relative_path%%/*}"

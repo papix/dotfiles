@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-TMUX_CONF="$ROOT_DIR/config/tmux.conf"
+TMUX_STATUS_CONF="$ROOT_DIR/config/tmux/status.conf"
 TMUX_POWERLINE_CONF="$ROOT_DIR/config/tmux-powerline-config.sh"
 TMUX_POWERLINE_THEME="$ROOT_DIR/config/tmux-powerline/themes/custom.sh"
 CPU_USYS_SEGMENT="$ROOT_DIR/config/tmux-powerline/segments/cpu_usys.sh"
@@ -10,138 +10,28 @@ MEM_USED_SEGMENT="$ROOT_DIR/config/tmux-powerline/segments/mem_used.sh"
 DATE_COMPACT_SEGMENT="$ROOT_DIR/config/tmux-powerline/segments/date_compact.sh"
 ITERM_SOLARIZED_PROFILE="$ROOT_DIR/config/iterm2/Solarized-Dark.itermcolors"
 
-assert_contains() {
-    local needle="$1"
-    local file="$2"
+# shellcheck disable=SC1091
+source "$ROOT_DIR/test/lib/assert.sh"
 
-    if ! grep -F -- "$needle" "$file" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: expected to contain '$needle' in $file" >&2
-        return 1
-    fi
+assert_contains() {
+    assert_file_contains "$1" "$2" "expected to contain '$1' in $2"
 }
 
 assert_not_contains() {
-    local needle="$1"
-    local file="$2"
-
-    if grep -F -- "$needle" "$file" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: expected not to contain '$needle' in $file" >&2
-        return 1
-    fi
-}
-
-assert_line_contains() {
-    local line_pattern="$1"
-    local needle="$2"
-    local file="$3"
-
-    local line
-    line="$(grep -F -- "$line_pattern" "$file" | head -n 1 || true)"
-    if [[ -z "$line" ]]; then
-        echo "ASSERTION FAILED: expected line pattern '$line_pattern' in $file" >&2
-        return 1
-    fi
-    if [[ "$line" != *"$needle"* ]]; then
-        echo "ASSERTION FAILED: expected '$needle' in line '$line_pattern' of $file" >&2
-        echo "  actual line: $line" >&2
-        return 1
-    fi
-}
-
-assert_line_not_contains() {
-    local line_pattern="$1"
-    local needle="$2"
-    local file="$3"
-
-    local line
-    line="$(grep -F -- "$line_pattern" "$file" | head -n 1 || true)"
-    if [[ -z "$line" ]]; then
-        echo "ASSERTION FAILED: expected line pattern '$line_pattern' in $file" >&2
-        return 1
-    fi
-    if [[ "$line" == *"$needle"* ]]; then
-        echo "ASSERTION FAILED: expected '$needle' to not be in line '$line_pattern' of $file" >&2
-        echo "  actual line: $line" >&2
-        return 1
-    fi
-}
-
-assert_line_ordered_contains() {
-    local line_pattern="$1"
-    local file="$2"
-    shift 2
-
-    local line
-    line="$(grep -F -- "$line_pattern" "$file" | head -n 1 || true)"
-    if [[ -z "$line" ]]; then
-        echo "ASSERTION FAILED: expected line pattern '$line_pattern' in $file" >&2
-        return 1
-    fi
-
-    local remain="$line"
-    local token
-    for token in "$@"; do
-        if [[ "$remain" != *"$token"* ]]; then
-            echo "ASSERTION FAILED: expected token '$token' in order in line '$line_pattern' of $file" >&2
-            echo "  actual line: $line" >&2
-            return 1
-        fi
-        remain="${remain#*"$token"}"
-    done
-}
-
-assert_file_line_order() {
-    local first_pattern="$1"
-    local second_pattern="$2"
-    local file="$3"
-
-    local first_line second_line
-    first_line="$(grep -nF -- "$first_pattern" "$file" | head -n 1 | cut -d: -f1 || true)"
-    second_line="$(grep -nF -- "$second_pattern" "$file" | head -n 1 | cut -d: -f1 || true)"
-
-    if [[ -z "$first_line" || -z "$second_line" ]]; then
-        echo "ASSERTION FAILED: expected both '$first_pattern' and '$second_pattern' in $file" >&2
-        return 1
-    fi
-    if ((first_line >= second_line)); then
-        echo "ASSERTION FAILED: expected '$first_pattern' to appear before '$second_pattern' in $file" >&2
-        echo "  actual lines: $first_pattern=$first_line, $second_pattern=$second_line" >&2
-        return 1
-    fi
-}
-
-assert_occurrence_count_at_least() {
-    local needle="$1"
-    local min_count="$2"
-    local file="$3"
-
-    local count
-    count="$(grep -oF -- "$needle" "$file" | wc -l | tr -d '[:space:]')"
-    if ((count < min_count)); then
-        echo "ASSERTION FAILED: expected at least $min_count occurrences of '$needle' in $file, got $count" >&2
-        return 1
-    fi
-}
-
-assert_file_exists() {
-    local file="$1"
-
-    if [[ ! -f "$file" ]]; then
-        echo "ASSERTION FAILED: expected file to exist: $file" >&2
-        return 1
-    fi
+    assert_file_not_contains "$1" "$2" "expected not to contain '$1' in $2"
 }
 
 # 期待: status line は2行表示
-assert_contains 'set -g status 2' "$TMUX_CONF"
+assert_contains 'set -g status 2' "$TMUX_STATUS_CONF"
 
 # 期待: ベース設定としてstatus-format定義がある
-assert_contains 'set -g status-format[0]' "$TMUX_CONF"
-assert_contains 'set -g status-format[1]' "$TMUX_CONF"
-assert_contains 'set -g status-fg colour250' "$TMUX_CONF"
+assert_contains 'set -g status-format[0]' "$TMUX_STATUS_CONF"
+assert_contains 'set -g status-format[1]' "$TMUX_STATUS_CONF"
+assert_contains 'set -g status-fg colour250' "$TMUX_STATUS_CONF"
 
 # 期待: tmux-powerline が status=2 を上書き適用する
 assert_contains 'export TMUX_POWERLINE_STATUS_VISIBILITY="2"' "$TMUX_POWERLINE_CONF"
+assert_contains 'export TMUX_POWERLINE_STATUS_INTERVAL="5"' "$TMUX_POWERLINE_CONF"
 
 # 期待: iTerm2用Solarizedプロファイルをリポジトリで管理する
 assert_file_exists "$ITERM_SOLARIZED_PROFILE"
@@ -149,16 +39,16 @@ assert_contains '<key>Ansi 0 Color</key>' "$ITERM_SOLARIZED_PROFILE"
 assert_contains '<key>Background Color</key>' "$ITERM_SOLARIZED_PROFILE"
 
 # 期待: bell/activity時に index+flags だけ色を切り替えるためのstyle optionを定義する
-assert_contains "set -g @tp_window_idx_style 'fg=colour250,bg=colour235'" "$TMUX_CONF"
-assert_contains "set -g @tp_window_idx_notify_style 'fg=colour136,bg=colour235,bold'" "$TMUX_CONF"
-assert_contains "set -g @tp_window_idx_bell_style 'fg=colour166,bg=colour235,bold'" "$TMUX_CONF"
-assert_contains "set -g @tp_window_idx_activity_style 'fg=colour64,bg=colour235,bold'" "$TMUX_CONF"
-assert_contains "set -g @tp_window_name_style 'fg=colour252,bg=colour236'" "$TMUX_CONF"
-assert_contains "set -g @tp_window_name_notify_style 'fg=colour136,bg=colour236,bold'" "$TMUX_CONF"
+assert_contains "set -g @tp_window_idx_style 'fg=colour250,bg=colour235'" "$TMUX_STATUS_CONF"
+assert_contains "set -g @tp_window_idx_notify_style 'fg=colour136,bg=colour235,bold'" "$TMUX_STATUS_CONF"
+assert_contains "set -g @tp_window_idx_bell_style 'fg=colour166,bg=colour235,bold'" "$TMUX_STATUS_CONF"
+assert_contains "set -g @tp_window_idx_activity_style 'fg=colour64,bg=colour235,bold'" "$TMUX_STATUS_CONF"
+assert_contains "set -g @tp_window_name_style 'fg=colour252,bg=colour236'" "$TMUX_STATUS_CONF"
+assert_contains "set -g @tp_window_name_notify_style 'fg=colour136,bg=colour236,bold'" "$TMUX_STATUS_CONF"
 
 # 期待: tmux既定の reverse を無効化して、bell/activity時のセパレータ色崩れを防ぐ
-assert_contains 'set -g window-status-bell-style default' "$TMUX_CONF"
-assert_contains 'set -g window-status-activity-style default' "$TMUX_CONF"
+assert_contains 'set -g window-status-bell-style default' "$TMUX_STATUS_CONF"
+assert_contains 'set -g window-status-activity-style default' "$TMUX_STATUS_CONF"
 
 # 期待: 1行目は left + window list、2行目は right に分離する
 assert_contains 'export TMUX_POWERLINE_WINDOW_STATUS_LINE="0"' "$TMUX_POWERLINE_CONF"
@@ -213,11 +103,9 @@ assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'git_repo 33 23
 assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'git_branch_status 64 235 default_separator no_sep_bg_color no_sep_fg_color no_spacing_disable no_separator_disable' "$TMUX_POWERLINE_CONF"
 assert_line_not_contains 'export TMUX_POWERLINE_STATUS_FORMAT_LEFT=' 'tmux_window_name' "$TMUX_POWERLINE_CONF"
 
-# 期待: claude usage は下段右に表示する
-assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' 'claude_usage.sh' "$TMUX_POWERLINE_CONF"
-assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' 'TMUX_POWERLINE_DIR_USER_SEGMENTS' "$TMUX_POWERLINE_CONF"
-assert_line_not_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' '${HOME}/.tmux/plugins/tmux-powerline/segments/claude_usage.sh' "$TMUX_POWERLINE_CONF"
-assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' 'run_segment' "$TMUX_POWERLINE_CONF"
+# 期待: 下段右は外部APIやlegacy segmentを持たない
+assert_line_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' '""' "$TMUX_POWERLINE_CONF"
+assert_line_not_contains 'export TMUX_POWERLINE_STATUS_FORMAT_RIGHT=' 'run_segment' "$TMUX_POWERLINE_CONF"
 
 # 期待: 下段左のGit表示はactive paneのrepository > branch（window名は連結表示しない）
 assert_line_ordered_contains \

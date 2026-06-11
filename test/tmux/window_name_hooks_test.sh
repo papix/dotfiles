@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 TMUX_CONF="$ROOT_DIR/config/tmux.conf"
+TMUX_PLUGINS_CONF="$ROOT_DIR/config/tmux/plugins.conf"
 REFRESH_SCRIPT="$ROOT_DIR/config/zsh/functions/tmux-git-window-name-refresh"
 AFTER_SELECT_WINDOW_SCRIPT="$ROOT_DIR/config/zsh/functions/tmux-after-select-window"
 STATUS_REFRESH_SCRIPT="$ROOT_DIR/config/zsh/functions/tmux-status-line-refresh"
@@ -28,9 +29,9 @@ assert_executable() {
 }
 
 # 期待: pane close時にwindow名を再計算するhookがある
-assert_contains "set-hook -g after-select-window 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-after-select-window \\\"#{@last_active_pane}\\\" \\\"#{q:session_id}\\\" \\\"#{q:hook_client}\\\" \\\"#{q:window_id}\\\"\"'" "$TMUX_CONF"
-assert_contains "set-hook -g after-kill-pane 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-git-window-name-refresh \\\"#{q:window_id}\\\" \\\"#{q:hook_session}\\\" \\\"#{q:hook_client}\\\"\"'" "$TMUX_CONF"
-assert_contains "set-hook -g pane-exited 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-git-window-name-refresh \\\"#{q:window_id}\\\" \\\"#{q:hook_session}\\\" \\\"#{q:hook_client}\\\"\"'" "$TMUX_CONF"
+assert_contains "set-hook -g after-select-window 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-after-select-window \\\"#{@last_active_pane}\\\" \\\"#{q:session_id}\\\" \\\"#{q:hook_client}\\\" \\\"#{q:window_id}\\\"\"'" "$TMUX_PLUGINS_CONF"
+assert_contains "set-hook -g after-kill-pane 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-git-window-name-refresh \\\"#{q:window_id}\\\" \\\"#{q:hook_session}\\\" \\\"#{q:hook_client}\\\"\"'" "$TMUX_PLUGINS_CONF"
+assert_contains "set-hook -g pane-exited 'run-shell \"#{?XDG_CONFIG_HOME,#{q:XDG_CONFIG_HOME},#{q:HOME}/.config}/zsh/functions/tmux-git-window-name-refresh \\\"#{q:window_id}\\\" \\\"#{q:hook_session}\\\" \\\"#{q:hook_client}\\\"\"'" "$TMUX_PLUGINS_CONF"
 
 # 期待: hook先スクリプトが存在し、refresh関数を呼ぶ
 assert_executable "$REFRESH_SCRIPT"
@@ -71,11 +72,13 @@ fi
 # 期待: tmux設定を実際に読み込めて、hookが登録される
 tmp_config="$(mktemp)"
 socket_name="dotfiles-window-hooks-$$"
-trap 'rm -f "$tmp_config"; tmux -L "$socket_name" kill-server >/dev/null 2>&1 || true' EXIT
+tmp_xdg_config_home="$(mktemp -d)"
+trap 'rm -f "$tmp_config"; rm -rf "$tmp_xdg_config_home"; tmux -L "$socket_name" kill-server >/dev/null 2>&1 || true' EXIT
 
 grep -Fv "run '~/.tmux/plugins/tpm/tpm'" "$TMUX_CONF" >"$tmp_config"
+ln -s "$ROOT_DIR/config/tmux" "$tmp_xdg_config_home/tmux"
 
-tmux -L "$socket_name" -f "$tmp_config" new-session -d -s hooks-test
+XDG_CONFIG_HOME="$tmp_xdg_config_home" tmux -L "$socket_name" -f "$tmp_config" new-session -d -s hooks-test
 
 runtime_after_select_window="$(tmux -L "$socket_name" show-hooks -g after-select-window 2>/dev/null || true)"
 runtime_after_kill_pane="$(tmux -L "$socket_name" show-hooks -g after-kill-pane 2>/dev/null || true)"
@@ -118,13 +121,13 @@ chmod +x \
     "$custom_config_home/zsh/functions/tmux-git-window-name-refresh"
 
 custom_socket_name="dotfiles-window-hooks-custom-$$"
-trap 'rm -f "$tmp_config"; rm -rf "$tmp_root"; tmux -L "$socket_name" kill-server >/dev/null 2>&1 || true; tmux -L "$custom_socket_name" kill-server >/dev/null 2>&1 || true' EXIT
-HOME="$tmp_home" tmux -L "$custom_socket_name" -f "$tmp_config" new-session -d -s hooks-custom -n one
-HOME="$tmp_home" tmux -L "$custom_socket_name" set-environment -g XDG_CONFIG_HOME "$custom_config_home"
-HOME="$tmp_home" tmux -L "$custom_socket_name" new-window -t hooks-custom -n two >/dev/null
-HOME="$tmp_home" tmux -L "$custom_socket_name" select-window -t hooks-custom:two >/dev/null
-custom_pane_id="$(HOME="$tmp_home" tmux -L "$custom_socket_name" split-window -t hooks-custom:two -h -P -F '#{pane_id}')"
-HOME="$tmp_home" tmux -L "$custom_socket_name" kill-pane -t "$custom_pane_id" >/dev/null
+ln -s "$ROOT_DIR/config/tmux" "$custom_config_home/tmux"
+trap 'rm -f "$tmp_config"; rm -rf "$tmp_xdg_config_home" "$tmp_root"; tmux -L "$socket_name" kill-server >/dev/null 2>&1 || true; tmux -L "$custom_socket_name" kill-server >/dev/null 2>&1 || true' EXIT
+HOME="$tmp_home" XDG_CONFIG_HOME="$custom_config_home" tmux -L "$custom_socket_name" -f "$tmp_config" new-session -d -s hooks-custom -n one
+HOME="$tmp_home" XDG_CONFIG_HOME="$custom_config_home" tmux -L "$custom_socket_name" new-window -t hooks-custom -n two >/dev/null
+HOME="$tmp_home" XDG_CONFIG_HOME="$custom_config_home" tmux -L "$custom_socket_name" select-window -t hooks-custom:two >/dev/null
+custom_pane_id="$(HOME="$tmp_home" XDG_CONFIG_HOME="$custom_config_home" tmux -L "$custom_socket_name" split-window -t hooks-custom:two -h -P -F '#{pane_id}')"
+HOME="$tmp_home" XDG_CONFIG_HOME="$custom_config_home" tmux -L "$custom_socket_name" kill-pane -t "$custom_pane_id" >/dev/null
 sleep 1
 
 custom_hook_output="$(cat "$hook_log" 2>/dev/null || true)"

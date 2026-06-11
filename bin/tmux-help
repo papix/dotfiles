@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+function tmux_format() {
+    local format="$1"
+
+    command -v tmux >/dev/null 2>&1 || return 0
+    tmux display-message -p "$format" 2>/dev/null || true
+}
+
+session_name="$(tmux_format '#S')"
+window_name="$(tmux_format '#I:#W')"
+pane_name="$(tmux_format '#P')"
+pane_path="$(tmux_format '#{pane_current_path}')"
+
+cat <<HELP
+tmux quick help (prefix: Ctrl-q)
+
+Current context
+  Session      ${session_name:-n/a}
+  Window       ${window_name:-n/a}
+  Pane         ${pane_name:-n/a}
+  Path         ${pane_path:-n/a}
+
+Core
+  Ctrl-q ?     Show this help
+  Ctrl-q r     Reload ~/.tmux.conf
+  Ctrl-q C-q   Send a literal prefix key
+  Ctrl-q :     Open the tmux command prompt
+  Ctrl-Space   Send Ctrl-Space to the running app
+
+Windows
+  Ctrl-q c     New window after the current window, in the same path
+  Ctrl-q n/b   Next / previous window
+  Ctrl-q 1-9   Switch to window 1-9
+  Ctrl-q 0     Switch to window 10
+  Ctrl-q \`     Switch to the last window
+  Ctrl-q w     Choose a window
+  Ctrl-q m     Choose from sessions, windows, and panes
+  Ctrl-q Q     Kill the current window
+
+Panes
+  Ctrl-q s/v   Split down / right, in the same path
+  Ctrl-q h/j/k/l
+               Move focus left / down / up / right
+  Ctrl-q q     Kill the current pane
+  Ctrl-q !     Break the current pane into a new window
+  Ctrl-q o     Break the current pane into a new window
+  Ctrl-q </-   Resize left / down by 2 cells
+  Ctrl-q +/>   Resize up / right by 2 cells
+  Ctrl-q H/J/K/L
+               Resize left / down / up / right by 8 cells
+
+Copy mode
+  Ctrl-q V     Enter copy mode
+  v / V        Start selection / select line
+  y            Copy selection with OSC52 fallback
+  g / G        Jump to top / bottom
+  w / e / b    Move by words
+  J / K        Move down / up by 10 lines
+
+Status and alerts
+  The bottom status area has two lines:
+    1. window list
+    2. repository, branch, usage, date, and time
+  Bell notifications are passed through to the outer terminal when possible.
+HELP
