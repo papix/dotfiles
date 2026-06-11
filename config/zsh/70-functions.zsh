@@ -3,14 +3,26 @@
 # 一般関数
 ########################################
 
+if ! typeset -f __dotfiles_bindkey_insert_keymaps >/dev/null 2>&1; then
+    function __dotfiles_bindkey_insert_keymaps() {
+        local key_sequence="$1"
+        local widget="$2"
+        local keymap
+
+        for keymap in emacs viins; do
+            bindkey -M "$keymap" "$key_sequence" "$widget"
+        done
+    }
+fi
+
 # 1つ上のディレクトリに移動
 function cdup() {
-  echo
-  cd ..
-  zle reset-prompt
+    echo
+    cd ..
+    zle reset-prompt
 }
 zle -N cdup
-bindkey '^u' cdup
+__dotfiles_bindkey_insert_keymaps '^u' cdup
 
 # エポック時間を人間が読める形式に変換
 function epoch() {
@@ -29,51 +41,24 @@ function epoch() {
     fi
 }
 
-# OSC52を使用したクリップボードコピー
+# bin/copy-to-clipboard に実装を集約し、zsh 側は呼び出し口だけを持つ
 function copy-to-clipboard() {
-    local external b64_payload
+    local external script_path
+
     external=$(whence -p copy-to-clipboard 2>/dev/null || true)
     if [[ -n "$external" ]]; then
-        if [[ $# -eq 0 ]]; then
-            cat - | command copy-to-clipboard
-        else
-            printf '%s' "$1" | command copy-to-clipboard
-        fi
-        return
+        command copy-to-clipboard "$@"
+        return $?
     fi
 
-    if [[ $# -eq 0 ]]; then
-        # stdin は変数に取り込まず、そのまま base64 に流して末尾改行を保持する
-        case $(uname) in
-            Darwin)
-                # macOSではオプションなし
-                b64_payload=$(base64 | tr -d '\n')
-                ;;
-            *)
-                # Linuxでは-w0オプションで改行なし
-                b64_payload=$(base64 -w0)
-                ;;
-        esac
-    else
-        # macOSとLinuxでbase64コマンドのオプションが異なる
-        case $(uname) in
-            Darwin)
-                # macOSではオプションなし
-                b64_payload=$(printf '%s' "$1" | base64 | tr -d '\n')
-                ;;
-            *)
-                # Linuxでは-w0オプションで改行なし
-                b64_payload=$(printf '%s' "$1" | base64 -w0)
-                ;;
-        esac
+    script_path="${${(%):-%x}:A:h:h:h}/bin/copy-to-clipboard"
+    if [[ -x "$script_path" ]]; then
+        "$script_path" "$@"
+        return $?
     fi
 
-    # OSC52
-    if [[ -n "${TMUX:-}" ]]; then
-        printf '\033Ptmux;\033\033]52;c;%s\033\033\\\033\\' "$b64_payload"
-    else
-        printf "\e]52;c;%s\a" "$b64_payload"
-    fi
+    echo "Error: copy-to-clipboard command not found." >&2
+    return 1
 }
 
 # Codespaces固有の関数は15-platform-codespaces.zshに移動

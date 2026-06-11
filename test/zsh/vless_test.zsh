@@ -3,29 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="${0:A:h:h:h}"
 
-function assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected: ${expected}" >&2
-        echo "  actual  : ${actual}" >&2
-        return 1
-    fi
-}
-
-function assert_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if ! print -r -- "$haystack" | grep -F -- "$needle" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected to contain: ${needle}" >&2
-        echo "  actual            : ${haystack}" >&2
-        return 1
-    fi
-}
+source "$ROOT_DIR/test/lib/assert.zsh"
 
 tmp_dir="$(mktemp -d)"
 NVIM_MOCK_LOG="${tmp_dir}/nvim.log"

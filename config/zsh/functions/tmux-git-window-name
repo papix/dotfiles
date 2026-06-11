@@ -79,14 +79,6 @@ function tmux_git_window_name_worktree_name_from_root() {
         return 0
     fi
 
-    if [[ "$trimmed_repo_path" == /var/tmp/vibe-kanban/worktrees/* ]]; then
-        relative_path="${trimmed_repo_path#/var/tmp/vibe-kanban/worktrees/}"
-        worktree_name="${relative_path%%/*}"
-        [[ -n "$worktree_name" && "$relative_path" != "$worktree_name" ]] || return 1
-        print -r -- "$worktree_name"
-        return 0
-    fi
-
     return 1
 }
 

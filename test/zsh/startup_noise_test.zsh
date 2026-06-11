@@ -6,17 +6,7 @@ AI_MODULE_FILE="$ROOT_DIR/config/zsh/84-ai-cli.zsh"
 TMUX_MODULE_FILE="$ROOT_DIR/config/zsh/82-tmux.zsh"
 ENV_MODULE_FILE="$ROOT_DIR/config/zsh/10-env.zsh"
 
-function assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected: ${expected}" >&2
-        echo "  actual  : ${actual}" >&2
-        return 1
-    fi
-}
+source "$ROOT_DIR/test/lib/assert.zsh"
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT

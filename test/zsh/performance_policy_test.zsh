@@ -9,25 +9,17 @@ TMUX_FILE="$ROOT_DIR/config/zsh/82-tmux.zsh"
 PROMPT_FILE="$ROOT_DIR/config/zsh/50-prompt.zsh"
 INIT_FILE="$ROOT_DIR/config/zsh/00-init.zsh"
 FUNCTIONS_FILE="$ROOT_DIR/config/zsh/70-functions.zsh"
-PECO_FILE="$ROOT_DIR/config/zsh/80-peco.zsh"
+PECO_FILE="$ROOT_DIR/config/zsh/functions/peco.zsh"
 ZSHENV_FILE="$ROOT_DIR/config/zshenv"
 
-assert_contains() {
-    local needle="$1"
-    local file="$2"
-    if ! grep -Fq -- "$needle" "$file"; then
-        echo "ASSERTION FAILED: expected to contain '$needle' in $file" >&2
-        return 1
-    fi
+source "$ROOT_DIR/test/lib/assert.zsh"
+
+function assert_contains() {
+    assert_file_contains "$1" "$2" "expected to contain '$1' in $2"
 }
 
-assert_not_contains() {
-    local needle="$1"
-    local file="$2"
-    if grep -Fq -- "$needle" "$file"; then
-        echo "ASSERTION FAILED: expected not to contain '$needle' in $file" >&2
-        return 1
-    fi
+function assert_not_contains() {
+    assert_file_not_contains "$1" "$2" "expected not to contain '$1' in $2"
 }
 
 assert_line_count() {
@@ -67,8 +59,8 @@ assert_not_contains ":vcs_info:bzr:*" "$PROMPT_FILE"
 
 # 不要な subshell test パターンを使わない
 assert_contains 'if [[ -f "${HOME}/.zshrc.alias" ]]; then' "$INIT_FILE"
-assert_contains 'if [[ $# -gt 0 ]]; then' "$FUNCTIONS_FILE"
-assert_contains 'if [[ $# -eq 0 ]]; then' "$FUNCTIONS_FILE"
+assert_contains 'command copy-to-clipboard "$@"' "$FUNCTIONS_FILE"
+assert_contains '"$script_path" "$@"' "$FUNCTIONS_FILE"
 assert_contains 'if [[ -n "${BUFFER}" ]]; then' "$PECO_FILE"
 assert_contains 'if [[ -n "${selected}" ]]; then' "$PECO_FILE"
 assert_contains 'if [[ -n "$selected_repos" ]]; then' "$PECO_FILE"

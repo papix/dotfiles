@@ -64,18 +64,6 @@ function __dotfiles_prompt_worktree_label() {
     return 0
   fi
 
-  if [[ "$trimmed_repo_root" == /var/tmp/vibe-kanban/worktrees/* ]]; then
-    relative_path="${trimmed_repo_root#/var/tmp/vibe-kanban/worktrees/}"
-    worktree_name="${relative_path%%/*}"
-    [[ "$relative_path" != "$worktree_name" ]] || return 1
-
-    relative_path="${relative_path#*/}"
-    repo_name="${relative_path%%/*}"
-    [[ -n "$repo_name" && -n "$worktree_name" ]] || return 1
-    print -r -- "[wt:${repo_name}/${worktree_name}]"
-    return 0
-  fi
-
   return 1
 }
 

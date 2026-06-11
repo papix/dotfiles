@@ -3,59 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="${0:A:h:h:h}"
 
-function assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected: ${expected}" >&2
-        echo "  actual  : ${actual}" >&2
-        return 1
-    fi
-}
-
-function assert_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if ! print -r -- "$haystack" | grep -F -- "$needle" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected to contain: ${needle}" >&2
-        echo "  actual            : ${haystack}" >&2
-        return 1
-    fi
-}
-
-function assert_not_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if print -r -- "$haystack" | grep -F -- "$needle" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected to not contain: ${needle}" >&2
-        echo "  actual                : ${haystack}" >&2
-        return 1
-    fi
-}
-
-function assert_occurrences() {
-    local needle="$1"
-    local haystack="$2"
-    local expected="$3"
-    local message="$4"
-    local actual
-
-    actual="$(print -r -- "$haystack" | grep -oF -- "$needle" | wc -l | tr -d ' ')"
-    if [[ "$actual" != "$expected" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected occurrences: ${expected}" >&2
-        echo "  actual occurrences  : ${actual}" >&2
-        echo "  needle              : ${needle}" >&2
-        echo "  haystack            : ${haystack}" >&2
-        return 1
-    fi
-}
+source "$ROOT_DIR/test/lib/assert.zsh"
 
 tmp_dir="$(mktemp -d)"
 home_dir="${tmp_dir}/home"
@@ -394,22 +342,6 @@ assert_contains "dotfiles" "${worktree_trailing_slash_log}" "worktree trailing s
 assert_contains "dotfiles:trailing-slash-branch" "${worktree_trailing_slash_log}" "worktree trailing slash: should include worktree name"
 assert_not_contains "rename-window -t %24 trailing-slash-branch" "${worktree_trailing_slash_log}" "worktree trailing slash: should not fallback to branch directory name"
 assert_not_contains "$(printf '\ue28e')" "${worktree_trailing_slash_log}" "worktree trailing slash: should not include owner icon"
-
-# 期待: vibe-kanban配下のworktreeもworktreeアイコン + repo名で表示する
-vibe_worktree="/var/tmp/vibe-kanban/worktrees/task-123/dotfiles"
-mkdir -p "${vibe_worktree}"
-export TMUX="session:2.6"
-export TMUX_PANE="%25"
-set_git_repo_map "${vibe_worktree}::${vibe_worktree}"
-TMUX_LIST_PANES_OUTPUT="${vibe_worktree}"
-cd "${vibe_worktree}"
-: > "${tmux_log}"
-tmux-git-window-name
-vibe_worktree_log="$(cat "${tmux_log}")"
-assert_contains "$(printf '\ue727')" "${vibe_worktree_log}" "vibe-kanban worktree: should include branch icon"
-assert_contains "dotfiles" "${vibe_worktree_log}" "vibe-kanban worktree: should include repo name"
-assert_contains "dotfiles:task-123" "${vibe_worktree_log}" "vibe-kanban worktree: should include worktree name"
-assert_not_contains "$(printf '\uf408')" "${vibe_worktree_log}" "vibe-kanban worktree: should not include github icon"
 
 # 期待: local pathの使用でPATHが壊れても実gitでrepo判定できること（回帰防止）
 unfunction git

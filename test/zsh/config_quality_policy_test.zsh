@@ -7,30 +7,22 @@ ALIASES_FILE="$ROOT_DIR/config/zsh/60-aliases.zsh"
 FUNCTIONS_FILE="$ROOT_DIR/config/zsh/70-functions.zsh"
 OPTIONS_FILE="$ROOT_DIR/config/zsh/30-options.zsh"
 ZSHENV_FILE="$ROOT_DIR/config/zshenv"
-PECO_FILE="$ROOT_DIR/config/zsh/80-peco.zsh"
+PECO_FILE="$ROOT_DIR/config/zsh/functions/peco.zsh"
 DARWIN_FILE="$ROOT_DIR/config/zsh/15-platform-darwin.zsh"
 
-assert_contains() {
-    local needle="$1"
-    local file="$2"
-    if ! grep -Fq -- "$needle" "$file"; then
-        echo "ASSERTION FAILED: expected to contain '$needle' in $file" >&2
-        return 1
-    fi
+source "$ROOT_DIR/test/lib/assert.zsh"
+
+function assert_contains() {
+    assert_file_contains "$1" "$2" "expected to contain '$1' in $2"
 }
 
-assert_not_contains() {
-    local needle="$1"
-    local file="$2"
-    if grep -Fq -- "$needle" "$file"; then
-        echo "ASSERTION FAILED: expected not to contain '$needle' in $file" >&2
-        return 1
-    fi
+function assert_not_contains() {
+    assert_file_not_contains "$1" "$2" "expected not to contain '$1' in $2"
 }
 
 # 期待: tree は早期 COMMAND_CACHE に含めない
-assert_contains 'tmux cmux peco ag gh' "$INIT_FILE"
-assert_not_contains 'tmux cmux peco ag gh tree' "$INIT_FILE"
+assert_contains 'tmux peco ag gh' "$INIT_FILE"
+assert_not_contains 'tmux peco ag gh tree' "$INIT_FILE"
 assert_not_contains 'gwq' "$INIT_FILE"
 
 # 期待: ~/.zshrc.alias はローカル互換用途として明記する
@@ -46,9 +38,11 @@ assert_not_contains 'if [[ -n "$COMMAND_CACHE[tree]" ]]; then' "$ALIASES_FILE"
 assert_not_contains "alias sed='gsed'" "$ALIASES_FILE"
 assert_contains "alias sed='gsed'" "$DARWIN_FILE"
 
-# 期待: copy-to-clipboard の一時変数は local 宣言し、stdin はストリームで処理する
-assert_contains 'local external b64_payload' "$FUNCTIONS_FILE"
-assert_contains "b64_payload=\$(base64 | tr -d '\\n')" "$FUNCTIONS_FILE"
+# 期待: copy-to-clipboard は script 実装へ集約し、zsh 側は dispatcher に留める
+assert_contains 'local external script_path' "$FUNCTIONS_FILE"
+assert_contains 'command copy-to-clipboard "$@"' "$FUNCTIONS_FILE"
+assert_contains 'script_path="${${(%):-%x}:A:h:h:h}/bin/copy-to-clipboard"' "$FUNCTIONS_FILE"
+assert_not_contains 'b64_payload=' "$FUNCTIONS_FILE"
 
 # 期待: no_global_rcs は zshenv 側で有効にする
 assert_not_contains 'setopt no_global_rcs' "$OPTIONS_FILE"

@@ -3,41 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="${0:A:h:h:h}"
 
-function assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected: ${expected}" >&2
-        echo "  actual  : ${actual}" >&2
-        return 1
-    fi
-}
-
-function assert_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if ! print -r -- "$haystack" | grep -F -- "$needle" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected to contain: ${needle}" >&2
-        echo "  actual            : ${haystack}" >&2
-        return 1
-    fi
-}
-
-function assert_not_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if print -r -- "$haystack" | grep -F -- "$needle" >/dev/null 2>&1; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected to not contain: ${needle}" >&2
-        echo "  actual                : ${haystack}" >&2
-        return 1
-    fi
-}
+source "$ROOT_DIR/test/lib/assert.zsh"
 
 function stty() { :; }
 function zle() { :; }
@@ -78,8 +44,10 @@ source "$ROOT_DIR/config/zsh/80-peco.zsh"
 
 # 期待: 新しい widget が存在する
 whence -w peco-file-less >/dev/null
-assert_contains "^g\\tpeco-file-less" "$(cat "${BINDKEY_MOCK_LOG}")" "Ctrl+G should be bound to peco-file-less"
-assert_contains "^[f\\tpeco-file-less" "$(cat "${BINDKEY_MOCK_LOG}")" "Alt+F should be bound to peco-file-less"
+assert_contains "-M\\temacs\\t^g\\tpeco-file-less" "$(cat "${BINDKEY_MOCK_LOG}")" "Ctrl+G should be bound to peco-file-less in emacs"
+assert_contains "-M\\tviins\\t^g\\tpeco-file-less" "$(cat "${BINDKEY_MOCK_LOG}")" "Ctrl+G should be bound to peco-file-less in viins"
+assert_contains "-M\\temacs\\t^[f\\tpeco-file-less" "$(cat "${BINDKEY_MOCK_LOG}")" "Alt+F should be bound to peco-file-less in emacs"
+assert_contains "-M\\tviins\\t^[f\\tpeco-file-less" "$(cat "${BINDKEY_MOCK_LOG}")" "Alt+F should be bound to peco-file-less in viins"
 assert_not_contains "27;6;70~" "$(cat "${BINDKEY_MOCK_LOG}")" "Ctrl+Shift+F sequence should be removed"
 
 # 期待: BUFFER なしなら nvim を閲覧専用で起動

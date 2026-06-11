@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+title="tmux popup"
+target_client=""
+while (($# > 0)); do
+    case "${1:-}" in
+    --title)
+        title="${2:-tmux popup}"
+        shift 2
+        ;;
+    --client)
+        target_client="${2:-}"
+        shift 2
+        ;;
+    *)
+        break
+        ;;
+    esac
+done
+if [[ "${1:-}" == "--" ]]; then
+    shift
+fi
+
+command_status=0
+if (($# > 0)); then
+    set +e
+    content="$("$@" 2>&1)"
+    command_status=$?
+    set -e
+else
+    content="$(cat)"
+fi
+
+if [[ -z "$content" ]]; then
+    content="(no output)"
+fi
+
+if [[ -z "${TMUX:-}" && -z "${TMUX_ADAPTIVE_POPUP_FORCE_TMUX:-}" ]]; then
+    printf '%s\n' "$content"
+    exit "$command_status"
+fi
+
+client_width="${TMUX_ADAPTIVE_POPUP_CLIENT_WIDTH:-}"
+client_height="${TMUX_ADAPTIVE_POPUP_CLIENT_HEIGHT:-}"
+if [[ -z "$client_width" ]]; then
+    client_width="$(tmux display-message -p '#{client_width}' 2>/dev/null || printf '100')"
+fi
+if [[ -z "$client_height" ]]; then
+    client_height="$(tmux display-message -p '#{client_height}' 2>/dev/null || printf '30')"
+fi
+if [[ ! "$client_width" =~ ^[0-9]+$ || "$client_width" -lt 20 ]]; then
+    client_width=100
+fi
+if [[ ! "$client_height" =~ ^[0-9]+$ || "$client_height" -lt 8 ]]; then
+    client_height=30
+fi
+
+visible_content="$(
+    printf '%s\n' "$content" |
+        sed -E $'s/\033\\[[0-9;]*[[:alpha:]]//g; s/#\\[[^]]*\\]//g'
+)"
+max_line_width="$(
+    printf '%s\n' "$visible_content" |
+        awk '{ if (length($0) > max) max = length($0) } END { print max + 0 }'
+)"
+line_count="$(
+    printf '%s\n' "$visible_content" |
+        awk 'END { print NR + 0 }'
+)"
+
+popup_width=$((max_line_width + 4))
+popup_height=$((line_count + 2))
+max_popup_width=$((client_width - 4))
+max_popup_height=$((client_height - 4))
+
+if ((popup_width < 40)); then
+    popup_width=40
+fi
+if ((popup_width > max_popup_width)); then
+    popup_width="$max_popup_width"
+fi
+if ((popup_height < 6)); then
+    popup_height=6
+fi
+if ((popup_height > max_popup_height)); then
+    popup_height="$max_popup_height"
+fi
+
+content_file="$(mktemp "${TMPDIR:-/tmp}/tmux-adaptive-popup.XXXXXX")"
+printf '%s\n' "$content" >"$content_file"
+trap 'rm -f -- "${content_file:-}"' EXIT HUP INT TERM
+
+printf -v quoted_content_file '%q' "$content_file"
+popup_command="content_file=$quoted_content_file; cat -- \"\$content_file\"; rm -f -- \"\$content_file\"; printf '\\nPress any key to close.'; IFS= read -r -n 1 _ || true"
+printf -v quoted_popup_command '%q' "$popup_command"
+
+display_popup_args=(display-popup -E -w "$popup_width" -h "$popup_height" -T "$title")
+if [[ -n "$target_client" ]]; then
+    display_popup_args+=(-c "$target_client")
+fi
+tmux "${display_popup_args[@]}" "bash -lc $quoted_popup_command"
+trap - EXIT HUP INT TERM
+exit "$command_status"

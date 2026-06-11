@@ -5,29 +5,7 @@ ROOT_DIR="${0:A:h:h:h}"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-function assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected: ${expected}" >&2
-        echo "  actual  : ${actual}" >&2
-        return 1
-    fi
-}
-
-function assert_not_contains() {
-    local needle="$1"
-    local haystack="$2"
-    local message="$3"
-    if [[ "$haystack" == *"$needle"* ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  unexpected: ${needle}" >&2
-        echo "  actual    : ${haystack}" >&2
-        return 1
-    fi
-}
+source "$ROOT_DIR/test/lib/assert.zsh"
 
 export HOME="$TMP_DIR/home"
 export USER="test-user"

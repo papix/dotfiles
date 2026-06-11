@@ -3,21 +3,13 @@ set -euo pipefail
 
 ROOT_DIR="${0:A:h:h:h}"
 
-function assert_eq() {
-    local expected="$1"
-    local actual="$2"
-    local message="$3"
-    if [[ "$expected" != "$actual" ]]; then
-        echo "ASSERTION FAILED: ${message}" >&2
-        echo "  expected: ${expected}" >&2
-        echo "  actual  : ${actual}" >&2
-        return 1
-    fi
-}
+source "$ROOT_DIR/test/lib/assert.zsh"
 
 function stty() { :; }
 function zle() { :; }
-function bindkey() { :; }
+function bindkey() {
+    printf '%s\n' "${(j:\t:)@}" >> "${BINDKEY_MOCK_LOG}"
+}
 function fc() {
     printf '%s\n' "git status" "git commit -m test"
 }
@@ -28,10 +20,14 @@ function peco() {
 
 BUFFER=""
 CURSOR=0
+BINDKEY_MOCK_LOG="$(mktemp)"
+trap 'rm -f "$BINDKEY_MOCK_LOG"' EXIT
 
 source "$ROOT_DIR/config/zsh/80-peco.zsh"
 peco-history
 
+assert_contains "-M\\temacs\\t^r\\tpeco-history" "$(cat "$BINDKEY_MOCK_LOG")" "peco-history should bind Ctrl+R in emacs keymap"
+assert_contains "-M\\tviins\\t^r\\tpeco-history" "$(cat "$BINDKEY_MOCK_LOG")" "peco-history should bind Ctrl+R in viins keymap"
 assert_eq "git commit -m test" "$BUFFER" "peco-history should restore the selected command into BUFFER"
 assert_eq "${#BUFFER}" "$CURSOR" "peco-history should move the cursor to the end of BUFFER"
 

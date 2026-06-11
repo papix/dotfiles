@@ -46,6 +46,10 @@ export LESS='-FRX'
 # Perl
 export PERL_RL='EditLine'
 
+# mosh
+# 全角入力時の差分描画崩れを避けるため、予測表示は既定で無効にする
+export MOSH_PREDICTION_DISPLAY="${MOSH_PREDICTION_DISPLAY:-never}"
+
 # Load local config (not tracked in git)
 # Use this file for machine-specific settings. Keep secrets out of this repository.
 if [[ -f "${HOME}/.zshenv.local" ]]; then
